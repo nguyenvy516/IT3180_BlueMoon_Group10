@@ -1,0 +1,37 @@
+# Python & Virtual Environment
+__pycache__/
+*.py[cod]
+*.pyc
+*$py.class
+*.egg-info/
+.Python
+.venv/
+venv/
+env/
+
+# Environment & Secrets
+.env
+.env.local
+
+# SQLite Database, Instance folder & WAL files
+instance/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+*.sqlite*
+
+# Uploaded proof images/PDFs (keep .gitkeep)
+app/static/uploads/*
+!app/static/uploads/.gitkeep
+
+# Office temporary lock files
+~$*.docx
+~$*.xlsx
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
