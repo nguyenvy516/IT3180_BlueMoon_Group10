@@ -1,0 +1,169 @@
+{# Thư viện Jinja2 Macros chuẩn hóa dùng chung cho 5 phân hệ BlueMoon v1.0 #}
+
+{% macro render_kpi_card(title, value, subtitle="", icon="bi-bar-chart", tone="primary", href=None, progress=None, progress_label=None) %}
+<div class="card bm-card h-100">
+  <div class="card-body d-flex flex-column justify-content-between gap-2">
+    <div class="d-flex align-items-start justify-content-between gap-3">
+      <div class="min-w-0">
+        <div class="text-muted small fw-medium mb-1">{{ title }}</div>
+        <div class="fs-4 fw-bold text-dark lh-sm">{{ value }}</div>
+        {% if subtitle %}
+        <div class="text-muted small mt-1">{{ subtitle }}</div>
+        {% endif %}
+      </div>
+      <div class="bm-kpi-icon bg-{{ tone }}-subtle text-{{ tone }}" aria-hidden="true">
+        <i class="bi {{ icon }}"></i>
+      </div>
+    </div>
+
+    {% if progress is not none %}
+    {% set pct_val = [0, [100, progress|float]|min]|max %}
+    <div class="mt-1">
+      <div class="d-flex justify-content-between align-items-center small mb-1">
+        <span class="text-muted">Tỷ lệ hoàn thành</span>
+        <span class="fw-semibold text-{{ tone }}">{{ progress_label if progress_label is not none else (pct_val|pct) }}</span>
+      </div>
+      <div class="progress bm-kpi-progress" role="progressbar" aria-label="{{ title }}" aria-valuenow="{{ pct_val }}" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-bar bg-{{ tone }}" style="width: {{ pct_val }}%"></div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if href %}
+    <div>
+      <a href="{{ href }}" class="stretched-link small fw-medium text-decoration-none d-inline-flex align-items-center gap-1">
+        <span>Xem chi tiết</span>
+        <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+      </a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+
+{% macro render_status_badge(status_code) %}
+<span class="badge rounded-pill fw-medium px-2 py-1 {{ status_code|status_badge }}">
+  {{ status_code|status_label }}
+</span>
+{% endmacro %}
+
+
+{% macro render_field(name, label, value="", input_type="text", errors=None, required=False, placeholder="", readonly=False, hint="", autocomplete=None) %}
+{% set err_msg = errors.get(name) if errors else None %}
+{% set desc_ids = [] %}
+{% if hint %}{% set _ = desc_ids.append("hint-" ~ name) %}{% endif %}
+{% if err_msg %}{% set _ = desc_ids.append("error-" ~ name) %}{% endif %}
+<div class="mb-3">
+  <label for="field-{{ name }}" class="form-label fw-medium">
+    {{ label }}
+    {% if required %}<span class="text-danger" aria-hidden="true">*</span><span class="visually-hidden">(bắt buộc)</span>{% endif %}
+  </label>
+  <input
+    type="{{ input_type }}"
+    id="field-{{ name }}"
+    name="{{ name }}"
+    value="{{ value if value is not none else '' }}"
+    placeholder="{{ placeholder }}"
+    class="form-control{% if err_msg %} is-invalid{% endif %}"
+    {% if required %}required aria-required="true"{% endif %}
+    {% if readonly %}readonly{% endif %}
+    {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+    {% if err_msg %}aria-invalid="true"{% endif %}
+    {% if desc_ids %}aria-describedby="{{ desc_ids|join(' ') }}"{% endif %}
+  >
+  {% if hint and not err_msg %}
+  <div id="hint-{{ name }}" class="form-text text-muted small">{{ hint }}</div>
+  {% endif %}
+  {% if err_msg %}
+  <div id="error-{{ name }}" class="invalid-feedback d-block" role="alert">
+    <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ err_msg }}
+  </div>
+  {% if hint %}
+  <div id="hint-{{ name }}" class="form-text text-muted small">{{ hint }}</div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endmacro %}
+
+
+{% macro render_empty_state(title, description="", icon="bi-inbox", action_text=None, action_url=None, action_variant="primary") %}
+<div class="text-center py-5 px-3">
+  <div class="bm-empty-icon mx-auto mb-3" aria-hidden="true">
+    <i class="bi {{ icon }} fs-2 text-primary"></i>
+  </div>
+  <h3 class="h6 fw-semibold text-dark mb-1">{{ title }}</h3>
+  {% if description %}
+  <p class="text-muted small mb-3 mx-auto" style="max-width: 460px;">{{ description }}</p>
+  {% endif %}
+  {% if action_text and action_url %}
+  <a href="{{ action_url }}" class="btn btn-{{ action_variant }} btn-sm px-3">
+    {{ action_text }}
+  </a>
+  {% endif %}
+</div>
+{% endmacro %}
+
+
+{% macro render_stepper(steps, current_step=1) %}
+<nav aria-label="Tiến trình thực hiện" class="bm-stepper mb-4">
+  <ol class="bm-stepper-list list-unstyled d-flex flex-wrap gap-2 mb-0">
+    {% for item in steps %}
+      {% set step_num = loop.index %}
+      {% set step_label = item.label if item is mapping else item %}
+      {% set state_cls = "is-done" if step_num < current_step else ("is-active" if step_num == current_step else "is-pending") %}
+      <li class="bm-stepper-item {{ state_cls }}" {% if step_num == current_step %}aria-current="step"{% endif %}>
+        <span class="bm-stepper-num" aria-hidden="true">
+          {% if step_num < current_step %}
+            <i class="bi bi-check-lg"></i>
+          {% else %}
+            {{ step_num }}
+          {% endif %}
+        </span>
+        <span class="bm-stepper-text">
+          <span class="visually-hidden">Bước {{ step_num }}: </span>{{ step_label }}
+        </span>
+      </li>
+    {% endfor %}
+  </ol>
+</nav>
+{% endmacro %}
+
+
+{% macro render_table_toolbar(action_url, search_name="q", search_value="", search_placeholder="Tìm kiếm theo từ khóa...", reset_url=None, has_filters=False) %}
+<form method="get" action="{{ action_url }}" class="bm-toolbar card bm-card mb-3" data-no-loading>
+  <div class="card-body py-2 px-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-4 col-lg-3">
+        <label for="toolbar-{{ search_name }}" class="form-label small fw-medium mb-1">Tìm kiếm</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text bg-white text-muted"><i class="bi bi-search" aria-hidden="true"></i></span>
+          <input
+            type="search"
+            id="toolbar-{{ search_name }}"
+            name="{{ search_name }}"
+            value="{{ search_value or '' }}"
+            class="form-control"
+            placeholder="{{ search_placeholder }}"
+          >
+        </div>
+      </div>
+
+      {% if caller %}
+        {{ caller() }}
+      {% endif %}
+
+      <div class="col-12 col-md-auto d-flex flex-wrap gap-2 ms-md-auto">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-funnel me-1" aria-hidden="true"></i>Lọc / Tìm kiếm
+        </button>
+        {% if reset_url %}
+        <a href="{{ reset_url }}" class="btn btn-outline-secondary btn-sm{% if not has_filters and not search_value %} disabled{% endif %}" {% if not has_filters and not search_value %}aria-disabled="true"{% endif %}>
+          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Đặt lại bộ lọc
+        </a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</form>
+{% endmacro %}

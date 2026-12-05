@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Không có quyền truy cập (403){% endblock %}
+{% block page_title %}Lỗi phân quyền (403){% endblock %}
+
+{% macro error_body() %}
+<div class="card bm-card text-center p-4 p-md-5 mx-auto" style="max-width: 520px;">
+  <div class="display-5 fw-bold text-danger mb-2">403</div>
+  <h2 class="h5 fw-bold mb-2">Không có quyền truy cập</h2>
+  <p class="text-muted small mb-4">
+    Tài khoản của bạn không được phép truy cập chức năng hoặc dữ liệu của hộ gia đình khác.
+  </p>
+  <div>
+    <a href="{{ url_for('index') }}" class="btn btn-primary btn-sm px-4">Quay về trang chính</a>
+  </div>
+</div>
+{% endmacro %}
+
+{% block content %}{{ error_body() }}{% endblock %}
+{% block auth_content %}{{ error_body() }}{% endblock %}
