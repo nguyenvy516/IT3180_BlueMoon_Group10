@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Đăng ký tài khoản cư dân{% endblock %}
+
+{% block auth_content %}
+<div class="card bm-card shadow-sm">
+  <div class="card-body p-4">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <span class="badge bg-primary-subtle text-primary-emphasis">{{ uc_code }}</span>
+      <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ owner }}</span>
+    </div>
+    <h1 class="h5 fw-bold mb-2">{{ uc_title }}</h1>
+    <p class="small text-muted mb-3">
+      Khung placeholder dành cho <strong>{{ owner }}</strong> hoàn thiện luồng tự đăng ký tài khoản cư dân
+      (đối chiếu Số căn hộ &amp; Số CCCD 12 chữ số của nhân khẩu Thường trú / Tạm vắng, kế thừa Họ tên chuẩn và kích hoạt ngay).
+    </p>
+    <a href="{{ url_for('auth.login') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Quay lại Đăng nhập
+    </a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_empty_state %}
+
+{% block title %}{{ uc_title }}{% endblock %}
+{% block page_title %}{{ uc_title }}{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    {% if section %}<li class="breadcrumb-item">{{ section }}</li>{% endif %}
+    <li class="breadcrumb-item active" aria-current="page">{{ uc_title }}</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-primary-subtle text-primary-emphasis">{{ uc_code }}</span>
+      <span class="fw-bold">{{ uc_title }}</span>
+    </div>
+    <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ owner }}</span>
+  </div>
+  <div class="card-body">
+    {{ render_empty_state(
+      "Khung chức năng " ~ uc_code ~ " đã sẵn sàng để phát triển",
+      description,
+      icon=icon or "bi-credit-card",
+      action_text="Về Trang tổng quan",
+      action_url=url_for('dashboard'),
+      action_variant="outline-secondary"
+    ) }}
+  </div>
+</div>
+{% endblock %}

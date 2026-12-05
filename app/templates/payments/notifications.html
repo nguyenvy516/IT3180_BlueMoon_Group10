@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_empty_state %}
+
+{% block title %}Thông báo thu phí{% endblock %}
+{% block page_title %}Thông báo thu phí &amp; Đợt đóng góp{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Cổng thông tin Cư dân</li>
+    <li class="breadcrumb-item active" aria-current="page">Thông báo thu phí</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div>
+      <h2 class="h6 fw-bold mb-0">Hộp thông báo hộ gia đình</h2>
+      <div class="small text-muted">
+        Chưa đọc: <strong class="text-danger">{{ unread_notif_count }}</strong> thông báo
+      </div>
+    </div>
+    {% if unread_notif_count > 0 %}
+    <form method="post" action="{{ url_for('payments.mark_all_notifications_read') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-check2-all me-1" aria-hidden="true"></i>Đánh dấu tất cả đã đọc
+      </button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="list-group list-group-flush">
+    {% if notifications %}
+      {% for n in notifications %}
+      <a href="{{ url_for('payments.notification_detail', notif_id=n.id) }}"
+         class="list-group-item list-group-item-action py-3 px-3 px-md-4 {% if not n.is_read %}bm-notif-unread{% endif %}">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+          <div class="min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+              {% if not n.is_read %}
+                <span class="badge rounded-pill bg-danger">Chưa đọc</span>
+              {% else %}
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Đã đọc</span>
+              {% endif %}
+              <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis">{{ n.notif_type|status_label }}</span>
+              <span class="fw-semibold text-dark">{{ n.title }}</span>
+            </div>
+            <div class="small text-muted">
+              Mã: <code>{{ n.notif_code }}</code> &bull; Thời điểm gửi: {{ n.created_at|datetime_vn }}
+            </div>
+          </div>
+          <div class="text-end small text-muted text-nowrap">
+            {% if n.due_date %}
+            <div>Hạn nộp: <strong>{{ n.due_date|date_vn }}</strong></div>
+            {% endif %}
+            <span class="text-primary">Xem chi tiết <i class="bi bi-chevron-right" aria-hidden="true"></i></span>
+          </div>
+        </div>
+      </a>
+      {% endfor %}
+    {% else %}
+      {{ render_empty_state(
+        "Hiện chưa có thông báo khoản thu nào cho hộ gia đình",
+        "Thông báo kỳ thu phí bắt buộc hoặc đợt đóng góp tự nguyện mới từ Ban quản trị sẽ hiển thị tại đây.",
+        icon="bi-bell"
+      ) }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

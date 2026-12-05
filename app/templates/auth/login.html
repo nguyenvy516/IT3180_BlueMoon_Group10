@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_field %}
+
+{% block title %}Đăng nhập{% endblock %}
+
+{% block auth_content %}
+<div class="card bm-card shadow-sm">
+  <div class="card-body p-4 p-sm-5">
+    <div class="text-center mb-4">
+      <div class="d-inline-flex align-items-center justify-content-center rounded-4 text-white mb-3"
+           style="width: 56px; height: 56px; background: linear-gradient(135deg, #1E3A8A, #2563EB);" aria-hidden="true">
+        <i class="bi bi-buildings-fill fs-3"></i>
+      </div>
+      <h1 class="h4 fw-bold text-dark mb-1">Chung cư BlueMoon</h1>
+      <p class="text-muted small mb-0">Hệ thống Quản lý Thu phí &amp; Cư dân</p>
+    </div>
+
+    {% if errors.get("general") %}
+    <div class="alert alert-danger py-2 px-3 small d-flex align-items-center gap-2" role="alert">
+      <i class="bi bi-exclamation-triangle-fill flex-shrink-0" aria-hidden="true"></i>
+      <span>{{ errors.get("general") }}</span>
+    </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('auth.login') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+
+      {{ render_field(
+        "username",
+        "Tên đăng nhập",
+        value=username,
+        errors=errors,
+        required=True,
+        placeholder="Nhập tên đăng nhập (vd: cudan_12a05)",
+        hint="4–50 ký tự gồm chữ không dấu, số hoặc dấu gạch dưới (_)",
+        autocomplete="username"
+      ) }}
+
+      {{ render_field(
+        "password",
+        "Mật khẩu",
+        input_type="password",
+        errors=errors,
+        required=True,
+        placeholder="Nhập mật khẩu",
+        autocomplete="current-password"
+      ) }}
+
+      <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold mt-1">
+        <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Đăng nhập
+      </button>
+    </form>
+
+    <div class="text-center mt-3 small">
+      <span class="text-muted">Cư dân chưa có tài khoản?</span>
+      <a href="{{ url_for('auth.register') }}" class="fw-semibold text-decoration-none">Đăng ký tài khoản cư dân</a>
+    </div>
+
+    <hr class="my-4">
+
+    <div class="text-center">
+      <button class="btn btn-link btn-sm text-decoration-none text-muted p-0" type="button" data-bs-toggle="collapse" data-bs-target="#demoAccountsBox">
+        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Xem tài khoản mẫu để kiểm thử (Dev)
+      </button>
+    </div>
+    <div class="collapse mt-2" id="demoAccountsBox">
+      <div class="p-3 rounded-3 bg-light border small">
+        <div class="fw-semibold mb-1">Mật khẩu chung: <code>BlueMoon@2026</code></div>
+        <ul class="mb-0 ps-3 text-muted">
+          <li><strong>BQT:</strong> <code>bqt_admin</code>, <code>bqt_ketoan</code></li>
+          <li><strong>Cư dân (12A05):</strong> <code>cudan_12a05</code> (có thông báo chưa đọc)</li>
+          <li><strong>Cư dân (0601 / 1501):</strong> <code>cudan_0601</code>, <code>cudan_1501</code></li>
+          <li><strong>Hết hiệu lực:</strong> <code>cudan_0802_old</code> (hộ đã chuyển đi)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
