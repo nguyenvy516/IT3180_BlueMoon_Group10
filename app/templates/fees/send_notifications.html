@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_status_badge, render_empty_state %}
+
+{% block title %}Gửi thông báo thu phí{% endblock %}
+{% block page_title %}Gửi thông báo khoản thu đến các hộ gia đình{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Khoản thu &amp; Thông báo</li>
+    <li class="breadcrumb-item active" aria-current="page">Gửi thông báo thu phí</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+{% if last_batch %}
+<div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+  <div><i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>Đợt thông báo <code>{{ last_batch }}</code> đã được phát hành tới Cổng thông tin Cư dân.</div>
+  <a href="{{ url_for('fees.print_notices', batch_code=last_batch) }}" target="_blank" class="btn btn-success btn-sm">
+    <i class="bi bi-printer me-1" aria-hidden="true"></i>In / Lưu Phiếu báo phí PDF
+  </a>
+</div>
+{% endif %}
+
+<div class="card bm-card mb-4">
+  <div class="card-header bg-white border-bottom py-3">
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-megaphone me-2 text-primary" aria-hidden="true"></i>Soạn &amp; Phát hành thông báo khoản thu</h2>
+  </div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('fees.send_notifications') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label small fw-medium">Nguồn khoản thu <span class="text-danger">*</span></label>
+          <select name="source_type" id="notif-src-type" class="form-select form-select-sm" onchange="toggleNotifSource()">
+            <option value="MANDATORY">Kỳ phí bắt buộc đã chốt</option>
+            <option value="VOLUNTARY">Đợt quỹ đóng góp đang mở</option>
+          </select>
+        </div>
+        <div class="col-md-3" id="notif-period-wrap">
+          <label class="form-label small fw-medium">Chọn kỳ thu phí <span class="text-danger">*</span></label>
+          <select name="billing_period_id" class="form-select form-select-sm">
+            {% for p in periods %}
+            <option value="{{ p.id }}" {% if preselect_period_id == p.id %}selected{% endif %}>Kỳ {{ p.display_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3 d-none" id="notif-fund-wrap">
+          <label class="form-label small fw-medium">Chọn quỹ đóng góp <span class="text-danger">*</span></label>
+          <select name="fee_type_id" class="form-select form-select-sm">
+            {% for v in open_voluntary %}
+            <option value="{{ v.id }}">{{ v.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-medium">Phạm vi hộ nhận <span class="text-danger">*</span></label>
+          <select name="target_scope" id="notif-scope" class="form-select form-select-sm" onchange="toggleManualScope()">
+            <option value="ALL">Tất cả hộ đang cư trú</option>
+            <option value="DEBT_ONLY">Chỉ các hộ còn nợ phí</option>
+            <option value="MANUAL">Chọn thủ công</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-medium">Hạn nộp <span class="text-danger">*</span></label>
+          <input type="date" name="due_date" value="{{ today_iso }}" class="form-control form-control-sm" required>
+        </div>
+
+        <div class="col-12 d-none" id="notif-manual-wrap">
+          <label class="form-label small fw-medium">Chọn các hộ gia đình nhận thông báo <span class="text-danger">*</span></label>
+          <div class="p-2 border rounded bg-light d-flex flex-wrap gap-3 small">
+            {% for hh in active_households %}
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="household_ids" value="{{ hh.id }}" id="nhh{{ hh.id }}">
+              <label class="form-check-label" for="nhh{{ hh.id }}">Căn {{ hh.apartment.apartment_number }}</label>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label small fw-medium">Tiêu đề thông báo <span class="text-danger">*</span></label>
+          <input type="text" name="title" class="form-control form-control-sm" value="Thông báo nộp phí vận hành chung cư BlueMoon" required>
+        </div>
+        <div class="col-12">
+          <label class="form-label small fw-medium">Thông tin tài khoản ngân hàng BQT <span class="text-danger">*</span></label>
+          <input type="text" name="bank_info" value="{{ default_bank }}" class="form-control form-control-sm" required>
+        </div>
+        <div class="col-12">
+          <label class="form-label small fw-medium">Ghi chú hướng dẫn bổ sung</label>
+          <textarea name="note" rows="2" class="form-control form-control-sm" placeholder="VD: Cú pháp chuyển khoản [Số căn hộ] TTP [ThángNăm]..."></textarea>
+        </div>
+      </div>
+      <div class="mt-3">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-send me-1" aria-hidden="true"></i>Phát hành thông báo
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3">
+    <h3 class="h6 fw-bold mb-0">Nhật ký thông báo đã phát hành gần đây</h3>
+  </div>
+  <div class="card-body p-0">
+    {% if recent_notifs %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="text-col ps-3">Mã thông báo</th>
+            <th class="text-col">Căn hộ</th>
+            <th class="text-col">Tiêu đề</th>
+            <th class="text-col">Loại</th>
+            <th class="center-col">Thời điểm gửi</th>
+            <th class="text-col">Trạng thái đọc</th>
+            <th class="center-col pe-3">Bản in</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for n in recent_notifs %}
+          <tr>
+            <td class="text-col ps-3"><code>{{ n.notif_code }}</code></td>
+            <td class="text-col fw-semibold">{{ n.household.apartment.apartment_number }}</td>
+            <td class="text-col">{{ n.title }}</td>
+            <td class="text-col">{{ n.notif_type|status_label }}</td>
+            <td class="center-col">{{ n.created_at|datetime_vn }}</td>
+            <td class="text-col">
+              {% if n.is_read %}
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Đã đọc</span>
+              {% else %}
+                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis">Chưa đọc</span>
+              {% endif %}
+            </td>
+            <td class="center-col pe-3">
+              {% if n.batch_code %}
+              <a href="{{ url_for('fees.print_notices', batch_code=n.batch_code) }}" target="_blank" class="btn btn-outline-secondary btn-sm">In đợt</a>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Chưa có thông báo nào được phát hành", "", icon="bi-megaphone") }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleNotifSource() {
+  const isMand = document.getElementById("notif-src-type").value === "MANDATORY";
+  document.getElementById("notif-period-wrap").classList.toggle("d-none", !isMand);
+  document.getElementById("notif-fund-wrap").classList.toggle("d-none", isMand);
+}
+function toggleManualScope() {
+  const isMan = document.getElementById("notif-scope").value === "MANUAL";
+  document.getElementById("notif-manual-wrap").classList.toggle("d-none", !isMan);
+}
+</script>
+{% endblock %}

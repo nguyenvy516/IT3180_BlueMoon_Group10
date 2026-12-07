@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_empty_state %}
+
+{% block title %}Lập kỳ phí bắt buộc{% endblock %}
+{% block page_title %}Lập danh sách khoản phí bắt buộc theo kỳ{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Khoản thu &amp; Thông báo</li>
+    <li class="breadcrumb-item active" aria-current="page">Lập kỳ phí bắt buộc</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="card bm-card mb-4">
+  <div class="card-header bg-white border-bottom py-3">
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-calculator me-2 text-primary" aria-hidden="true"></i>Thiết lập &amp; Tính phí tự động theo diện tích căn hộ</h2>
+  </div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('fees.billing_periods') }}" data-no-loading>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium">Tháng <span class="text-danger">*</span></label>
+          <select name="month" class="form-select form-select-sm">
+            {% for m in range(1, 13) %}
+            <option value="{{ m }}" {% if sel_month == m %}selected{% endif %}>Tháng {{ "%02d"|format(m) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium">Năm <span class="text-danger">*</span></label>
+          <input type="number" name="year" value="{{ sel_year }}" min="2020" max="2100" class="form-control form-control-sm" required>
+        </div>
+        <div class="col-12 col-md-3">
+          <label class="form-label small fw-medium">Hạn thanh toán <span class="text-danger">*</span></label>
+          <input type="date" name="due_date" value="{{ sel_due }}" class="form-control form-control-sm" required>
+        </div>
+        <div class="col-12 col-md-5">
+          <label class="form-label small fw-medium d-block">Khoản phí bắt buộc áp dụng <span class="text-danger">*</span></label>
+          <div class="d-flex flex-wrap gap-3 p-2 border rounded bg-light small">
+            {% for f in open_mandatory %}
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="fee_ids" value="{{ f.id }}" id="bf{{ f.id }}"
+                     {% if f.id in sel_fee_ids %}checked{% endif %}>
+              <label class="form-check-label fw-medium" for="bf{{ f.id }}">
+                {{ f.name }} ({{ f.unit_price|vnd }} đ/m²)
+              </label>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      <div class="mt-3">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-eye me-1" aria-hidden="true"></i>Tính phí &amp; Xem trước
+        </button>
+      </div>
+    </form>
+
+    {% if preview %}
+    <hr class="my-4">
+    <div class="alert alert-primary border-0 bg-primary-subtle text-primary-emphasis small d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <strong>Bảng xem trước kỳ {{ preview.display_name }} ({{ preview.rows|length }} hộ đang cư trú):</strong>
+        Phát sinh kỳ này: <strong>{{ preview.total_period|vnd }} VNĐ</strong> &bull;
+        Nợ kỳ trước (tham chiếu): <strong>{{ preview.total_prior|vnd }} VNĐ</strong> &bull;
+        Tổng cộng: <strong>{{ preview.grand_total|vnd }} VNĐ</strong>
+      </div>
+      <form method="post" action="{{ url_for('fees.commit_billing_period') }}"
+            data-confirm-title="Xác nhận chốt kỳ thu phí {{ preview.display_name }}"
+            data-confirm-message="Sau khi chốt, phiếu công nợ sẽ được tạo chính thức cho {{ preview.rows|length }} hộ gia đình và đơn giá kỳ này sẽ được khóa cố định."
+            data-confirm-btn="Xác nhận chốt"
+            data-confirm-variant="success">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="month" value="{{ preview.month }}">
+        <input type="hidden" name="year" value="{{ preview.year }}">
+        <input type="hidden" name="due_date" value="{{ preview.due_date.isoformat() }}">
+        {% for fid in preview.fee_ids %}
+        <input type="hidden" name="fee_ids" value="{{ fid }}">
+        {% endfor %}
+        <button type="submit" class="btn btn-success btn-sm fw-semibold">
+          <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Chốt danh sách kỳ thu {{ preview.display_name }}
+        </button>
+      </form>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="center-col">STT</th>
+            <th class="text-col">Số căn hộ – Mã hộ</th>
+            <th class="text-col">Chủ hộ</th>
+            <th class="num-col">Diện tích (m²)</th>
+            <th class="num-col">Chi tiết từng khoản phí (VNĐ)</th>
+            <th class="num-col">Nợ kỳ trước (VNĐ)</th>
+            <th class="num-col">Tổng cộng phải thu (VNĐ)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in preview.rows %}
+          <tr>
+            <td class="center-col">{{ loop.index }}</td>
+            <td class="text-col fw-semibold">{{ r.household.apartment.apartment_number }} – {{ r.household.household_code }}</td>
+            <td class="text-col">{{ r.head.full_name if r.head else '—' }}</td>
+            <td class="num-col">{{ r.area|area }}</td>
+            <td class="num-col">
+              {% for it in r.items %}
+                {{ it.fee_type.name }}: <strong>{{ it.amount|vnd }}</strong>{% if not loop.last %}; {% endif %}
+              {% endfor %}
+            </td>
+            <td class="num-col text-danger">{{ r.previous_debt|vnd }}</td>
+            <td class="num-col fw-bold text-dark">{{ r.grand_total|vnd }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Danh sách các kỳ đã chốt -->
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3">
+    <h3 class="h6 fw-bold mb-0">Các kỳ thu phí bắt buộc đã chốt</h3>
+  </div>
+  <div class="card-body p-0">
+    {% if periods %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="center-col ps-3">Kỳ thu phí</th>
+            <th class="center-col">Hạn thanh toán</th>
+            <th class="num-col">Số hộ phải nộp</th>
+            <th class="num-col">Tổng phải thu (VNĐ)</th>
+            <th class="num-col">Đã xác nhận thu (VNĐ)</th>
+            <th class="num-col">Còn nợ (VNĐ)</th>
+            <th class="center-col pe-3">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in periods %}
+          {% set exp = p.invoices|sum(attribute='total_amount') %}
+          {% set col = p.invoices|sum(attribute='paid_amount') %}
+          {% set rem = exp - col %}
+          <tr>
+            <td class="center-col ps-3 fw-bold">{{ p.display_name }}</td>
+            <td class="center-col">{{ p.due_date|date_vn }}</td>
+            <td class="num-col">{{ p.invoices|length }}</td>
+            <td class="num-col">{{ exp|vnd }}</td>
+            <td class="num-col text-success fw-semibold">{{ col|vnd }}</td>
+            <td class="num-col text-danger fw-semibold">{{ rem|vnd }}</td>
+            <td class="center-col pe-3">
+              <a href="{{ url_for('fees.send_notifications', period_id=p.id) }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-megaphone me-1" aria-hidden="true"></i>Gửi thông báo
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Chưa có kỳ thu phí nào được chốt", "", icon="bi-calendar2-check") }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

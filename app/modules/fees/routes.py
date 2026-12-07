@@ -1,52 +1,670 @@
 """Blueprint Quản lý khoản thu & Thông báo thu phí — TV3 phụ trách (UC12–UC14)."""
 
-from flask import Blueprint, render_template
+from datetime import date, datetime
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    g,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
+from sqlalchemy import func
+from sqlalchemy.orm import selectinload
 
 from app.decorators import bqt_required
+from app.models import (
+    Apartment,
+    BillingPeriod,
+    FEE_GROUP_MANDATORY,
+    FEE_GROUP_VOLUNTARY,
+    FEE_STATUS_CLOSED,
+    FEE_STATUS_OPEN,
+    FEE_SUBTYPE_MANAGEMENT,
+    FEE_SUBTYPE_OTHER,
+    FEE_SUBTYPE_SERVICE,
+    FeeType,
+    HOUSEHOLD_ACTIVE,
+    Household,
+    Invoice,
+    InvoiceItem,
+    NOTIF_MANDATORY,
+    NOTIF_VOLUNTARY,
+    Notification,
+    PERIOD_STATUS_FINALIZED,
+    Payment,
+    PaymentAllocation,
+    db,
+)
+from app.utils import (
+    format_area,
+    format_date_vn,
+    format_vnd,
+    generate_sequence_code,
+    parse_date_vn,
+)
 
 fees_bp = Blueprint("fees", __name__, url_prefix="/fees")
+
+
+def _validate_mandatory_price(subtype: str, name: str, unit_price: int) -> str | None:
+    low = (name or "").lower()
+    if subtype == FEE_SUBTYPE_SERVICE or "dịch vụ" in low:
+        if unit_price < 2500 or unit_price > 16500:
+            return "Đơn giá Phí dịch vụ chung cư phải từ 2.500 đến 16.500 đồng/m²/tháng."
+    elif subtype == FEE_SUBTYPE_MANAGEMENT or "quản lý" in low:
+        if unit_price < 7000:
+            return "Đơn giá Phí quản lý chung cư tối thiểu là 7.000 đồng/m²/tháng."
+    elif unit_price <= 0:
+        return "Đơn giá phải là số nguyên dương (> 0)."
+    return None
+
+
+def _compute_period_preview(month: int, year: int, fee_ids: list[int], due_date: date):
+    period_code = f"{year:04d}-{month:02d}"
+    if BillingPeriod.query.filter_by(period_code=period_code).first():
+        return None, f"Kỳ thu phí {month:02d}/{year} đã được chốt trước đó, không được phép lập trùng lặp."
+
+    if (due_date.year, due_date.month) < (year, month):
+        return None, "Hạn thanh toán phải nằm trong hoặc sau tháng của Kỳ thu."
+
+    fee_types = FeeType.query.filter(
+        FeeType.id.in_(fee_ids),
+        FeeType.fee_group == FEE_GROUP_MANDATORY,
+        FeeType.status == FEE_STATUS_OPEN,
+    ).order_by(FeeType.id.asc()).all()
+    if not fee_types or len(fee_types) != len(set(fee_ids)):
+        return None, "Vui lòng chọn ít nhất 01 khoản phí bắt buộc đang mở hợp lệ."
+
+    active_households = (
+        Household.query.options(
+            selectinload(Household.apartment),
+            selectinload(Household.residents),
+        )
+        .join(Apartment, Household.apartment_id == Apartment.id)
+        .filter(Household.status == HOUSEHOLD_ACTIVE, Apartment.area_sqm > 0)
+        .order_by(Apartment.floor_number.asc(), Apartment.apartment_number.asc())
+        .all()
+    )
+    if not active_households:
+        return None, "Không có hộ gia đình đang cư trú hợp lệ để lập danh sách thu phí."
+
+    # Tính nợ kỳ trước cho từng hộ
+    prior_invs = (
+        Invoice.query.options(
+            selectinload(Invoice.items),
+            selectinload(Invoice.allocations).selectinload(PaymentAllocation.payment),
+            selectinload(Invoice.billing_period),
+        )
+        .join(BillingPeriod, Invoice.billing_period_id == BillingPeriod.id)
+        .filter(BillingPeriod.period_code < period_code)
+        .all()
+    )
+    prior_debt_map: dict[int, int] = {}
+    for inv in prior_invs:
+        prior_debt_map[inv.household_id] = prior_debt_map.get(inv.household_id, 0) + inv.remaining_debt
+
+    rows = []
+    total_period = 0
+    total_prior = 0
+    for hh in active_households:
+        area = hh.apartment.area_sqm
+        items_detail = []
+        hh_period_sum = 0
+        for ft in fee_types:
+            amt = int(round(float(area) * int(ft.unit_price or 0)))
+            hh_period_sum += amt
+            items_detail.append({
+                "fee_type": ft,
+                "amount": amt,
+            })
+        prev_debt = prior_debt_map.get(hh.id, 0)
+        total_period += hh_period_sum
+        total_prior += prev_debt
+        rows.append({
+            "household": hh,
+            "head": hh.head_resident,
+            "area": area,
+            "items": items_detail,
+            "period_amount": hh_period_sum,
+            "previous_debt": prev_debt,
+            "grand_total": hh_period_sum + prev_debt,
+        })
+
+    return {
+        "month": month,
+        "year": year,
+        "period_code": period_code,
+        "display_name": f"{month:02d}/{year}",
+        "due_date": due_date,
+        "fee_types": fee_types,
+        "fee_ids": [f.id for f in fee_types],
+        "rows": rows,
+        "total_period": total_period,
+        "total_prior": total_prior,
+        "grand_total": total_period + total_prior,
+    }, None
+
+
+# ==============================================================================
+# QUẢN LÝ DANH MỤC KHOẢN THU (UC12)
+# ==============================================================================
 
 
 @fees_bp.route("/categories", methods=["GET"])
 @bqt_required
 def categories():
-    """UC12: Quản lý danh mục khoản thu (Phí bắt buộc & Đóng góp tự nguyện)."""
+    """Danh sách danh mục khoản thu tách 2 nhóm Phí bắt buộc & Đóng góp tự nguyện."""
+    mandatory_fees = (
+        FeeType.query.filter_by(fee_group=FEE_GROUP_MANDATORY)
+        .order_by(FeeType.status.desc(), FeeType.id.asc())
+        .all()
+    )
+    voluntary_fees = (
+        FeeType.query.filter_by(fee_group=FEE_GROUP_VOLUNTARY)
+        .order_by(FeeType.status.desc(), FeeType.id.desc())
+        .all()
+    )
     return render_template(
-        "fees/placeholder.html",
-        section="Khoản thu & Thông báo",
-        icon="bi-tags",
-        uc_code="UC12",
-        uc_title="Danh mục khoản thu",
-        owner="Thành viên 3 (TV3 — Nguyễn Hoàng Oanh)",
-        description="Thiết lập phí dịch vụ (2.500–16.500 đ/m²), phí quản lý (>= 7.000 đ/m²) và các đợt vận động đóng góp tự nguyện.",
+        "fees/categories.html",
+        mandatory_fees=mandatory_fees,
+        voluntary_fees=voluntary_fees,
+        today_iso=date.today().isoformat(),
     )
 
 
-@fees_bp.route("/billing-periods", methods=["GET"])
+@fees_bp.route("/categories/create", methods=["POST"])
+@bqt_required
+def create_category():
+    """Thêm mới khoản phí bắt buộc hoặc đợt vận động đóng góp tự nguyện."""
+    name = " ".join((request.form.get("name") or "").strip().split())
+    fee_group = (request.form.get("fee_group") or "").strip()
+    subtype = (request.form.get("mandatory_subtype") or FEE_SUBTYPE_SERVICE).strip()
+    raw_unit = (request.form.get("unit_price") or "").strip().replace(".", "").replace(",", "")
+    raw_sug = (request.form.get("suggested_amount") or "").strip().replace(".", "").replace(",", "")
+    start_date = parse_date_vn(request.form.get("start_date") or "")
+    end_date = parse_date_vn(request.form.get("end_date") or "")
+    description = (request.form.get("description") or "").strip()
+
+    errs = []
+    if len(name) < 3 or len(name) > 150:
+        errs.append("Tên khoản thu phải từ 3–150 ký tự.")
+    if fee_group not in (FEE_GROUP_MANDATORY, FEE_GROUP_VOLUNTARY):
+        errs.append("Nhóm khoản thu không hợp lệ.")
+
+    unit_price = None
+    suggested_amount = None
+    if fee_group == FEE_GROUP_MANDATORY:
+        try:
+            unit_price = int(raw_unit)
+            perr = _validate_mandatory_price(subtype, name, unit_price)
+            if perr:
+                errs.append(perr)
+        except ValueError:
+            errs.append("Vui lòng nhập Đơn giá (VNĐ/m²/tháng) là số nguyên hợp lệ.")
+    else:
+        subtype = None
+        if raw_sug:
+            try:
+                suggested_amount = int(raw_sug)
+                if suggested_amount <= 0:
+                    errs.append("Mức gợi ý tham khảo phải là số nguyên dương.")
+            except ValueError:
+                errs.append("Mức gợi ý tham khảo không hợp lệ.")
+
+    if not start_date or not end_date or end_date < start_date:
+        errs.append("Khoảng ngày hiệu lực không hợp lệ (Ngày kết thúc phải ≥ Ngày bắt đầu).")
+    if len(description) > 500:
+        errs.append("Mô tả tối đa 500 ký tự.")
+
+    if not errs:
+        dup = FeeType.query.filter(
+            func.lower(FeeType.name) == name.lower(),
+            FeeType.fee_group == fee_group,
+            FeeType.status == FEE_STATUS_OPEN,
+        ).first()
+        if dup:
+            errs.append("Tên khoản thu này đã tồn tại trong danh mục đang mở cùng nhóm.")
+
+    if errs:
+        flash(" ".join(errs), "danger")
+        return redirect(url_for("fees.categories"))
+
+    prefix = "PBB" if fee_group == FEE_GROUP_MANDATORY else "DG"
+    code = generate_sequence_code(prefix, FeeType, "code", sep="_", digits=3)
+    ft = FeeType(
+        code=code,
+        name=name,
+        fee_group=fee_group,
+        mandatory_subtype=subtype,
+        unit_price=unit_price,
+        suggested_amount=suggested_amount,
+        start_date=start_date,
+        end_date=end_date,
+        status=FEE_STATUS_OPEN,
+        description=description or None,
+        created_by=g.current_user.id,
+    )
+    db.session.add(ft)
+    db.session.commit()
+    flash(f"Đã thêm mới khoản thu '{name}' thành công.", "success")
+    return redirect(url_for("fees.categories"))
+
+
+@fees_bp.route("/categories/<int:fee_id>/update", methods=["POST"])
+@bqt_required
+def update_category(fee_id: int):
+    """Cập nhật thông tin/đơn giá kỳ tương lai hoặc đóng đợt thu."""
+    ft = db.get_or_404(FeeType, fee_id)
+    name = " ".join((request.form.get("name") or "").strip().split())
+    end_date = parse_date_vn(request.form.get("end_date") or "")
+    status = (request.form.get("status") or ft.status).strip()
+    description = (request.form.get("description") or "").strip()
+
+    errs = []
+    if len(name) < 3 or len(name) > 150:
+        errs.append("Tên khoản thu phải từ 3–150 ký tự.")
+    if not end_date or end_date < ft.start_date:
+        errs.append("Ngày kết thúc phải lớn hơn hoặc bằng Ngày bắt đầu.")
+    if status not in (FEE_STATUS_OPEN, FEE_STATUS_CLOSED):
+        errs.append("Trạng thái không hợp lệ.")
+
+    unit_price = ft.unit_price
+    suggested_amount = ft.suggested_amount
+    if ft.fee_group == FEE_GROUP_MANDATORY:
+        raw_unit = (request.form.get("unit_price") or "").strip().replace(".", "").replace(",", "")
+        try:
+            unit_price = int(raw_unit)
+            perr = _validate_mandatory_price(ft.mandatory_subtype or FEE_SUBTYPE_OTHER, name, unit_price)
+            if perr:
+                errs.append(perr)
+        except ValueError:
+            errs.append("Đơn giá mới không hợp lệ.")
+    else:
+        raw_sug = (request.form.get("suggested_amount") or "").strip().replace(".", "").replace(",", "")
+        if raw_sug:
+            try:
+                suggested_amount = int(raw_sug)
+                if suggested_amount <= 0:
+                    errs.append("Mức gợi ý phải là số nguyên dương.")
+            except ValueError:
+                errs.append("Mức gợi ý không hợp lệ.")
+        else:
+            suggested_amount = None
+
+    if status == FEE_STATUS_OPEN:
+        dup = FeeType.query.filter(
+            func.lower(FeeType.name) == name.lower(),
+            FeeType.fee_group == ft.fee_group,
+            FeeType.status == FEE_STATUS_OPEN,
+            FeeType.id != ft.id,
+        ).first()
+        if dup:
+            errs.append("Tên khoản thu bị trùng với khoản thu đang mở khác cùng nhóm.")
+
+    if errs:
+        flash(" ".join(errs), "danger")
+        return redirect(url_for("fees.categories"))
+
+    ft.name = name
+    ft.unit_price = unit_price
+    ft.suggested_amount = suggested_amount
+    ft.end_date = end_date
+    ft.status = status
+    ft.description = description or None
+    ft.updated_by = g.current_user.id
+    db.session.commit()
+    flash(f"Đã cập nhật khoản thu '{ft.name}' thành công (dữ liệu các kỳ đã chốt trước đó được bảo toàn).", "success")
+    return redirect(url_for("fees.categories"))
+
+
+@fees_bp.route("/categories/<int:fee_id>/delete", methods=["POST"])
+@bqt_required
+def delete_category(fee_id: int):
+    """Xóa vật lý nếu chưa phát sinh dữ liệu tài chính; ngược lại yêu cầu đóng đợt thu (xóa mềm)."""
+    ft = db.get_or_404(FeeType, fee_id)
+    has_items = InvoiceItem.query.filter_by(fee_type_id=ft.id).first() is not None
+    has_payments = Payment.query.filter_by(fee_type_id=ft.id).first() is not None
+    has_notifs = Notification.query.filter_by(fee_type_id=ft.id).first() is not None
+
+    if has_items or has_payments or has_notifs:
+        flash(
+            f"Khoản thu '{ft.name}' đã phát sinh dữ liệu lịch sử nên không thể xóa vật lý. Vui lòng cập nhật trạng thái sang 'Đã đóng' để lưu vết.",
+            "warning",
+        )
+        return redirect(url_for("fees.categories"))
+
+    name = ft.name
+    db.session.delete(ft)
+    db.session.commit()
+    flash(f"Đã xóa khoản thu '{name}' khỏi danh mục.", "success")
+    return redirect(url_for("fees.categories"))
+
+
+# ==============================================================================
+# LẬP & CHỐT DANH SÁCH KHOẢN PHÍ BẮT BUỘC THEO KỲ (UC13)
+# ==============================================================================
+
+
+@fees_bp.route("/billing-periods", methods=["GET", "POST"])
 @bqt_required
 def billing_periods():
-    """UC13: Lập và chốt danh sách khoản phí bắt buộc theo kỳ (MM/YYYY)."""
+    """Xem các kỳ đã chốt, tính phí tự động theo diện tích m² và xem trước trước khi chốt."""
+    open_mandatory = FeeType.query.filter_by(
+        fee_group=FEE_GROUP_MANDATORY, status=FEE_STATUS_OPEN
+    ).order_by(FeeType.id.asc()).all()
+
+    periods = (
+        BillingPeriod.query.options(
+            selectinload(BillingPeriod.invoices).selectinload(Invoice.items),
+            selectinload(BillingPeriod.invoices)
+            .selectinload(Invoice.allocations)
+            .selectinload(PaymentAllocation.payment),
+        )
+        .order_by(BillingPeriod.year.desc(), BillingPeriod.month.desc())
+        .all()
+    )
+
+    preview = None
+    sel_month = date.today().month
+    sel_year = date.today().year
+    sel_due = date(sel_year, sel_month, 15).isoformat()
+    sel_fee_ids = [f.id for f in open_mandatory]
+
+    if request.method == "POST":
+        sel_month = request.form.get("month", type=int) or sel_month
+        sel_year = request.form.get("year", type=int) or sel_year
+        due_raw = request.form.get("due_date") or ""
+        sel_due = due_raw or sel_due
+        due_dt = parse_date_vn(due_raw)
+        sel_fee_ids = [int(x) for x in request.form.getlist("fee_ids") if x.isdigit()]
+
+        if not due_dt:
+            flash("Vui lòng nhập Hạn thanh toán hợp lệ.", "danger")
+        else:
+            preview, err_msg = _compute_period_preview(sel_month, sel_year, sel_fee_ids, due_dt)
+            if err_msg:
+                flash(err_msg, "danger")
+
     return render_template(
-        "fees/placeholder.html",
-        section="Khoản thu & Thông báo",
-        icon="bi-calendar2-check",
-        uc_code="UC13",
-        uc_title="Lập kỳ phí bắt buộc",
-        owner="Thành viên 3 (TV3 — Nguyễn Hoàng Oanh)",
-        description="Tự động tính Diện tích (m²) × Đơn giá, tổng hợp nợ cũ, xem trước và chốt phiếu phải thu toàn tòa nhà.",
+        "fees/billing_periods.html",
+        open_mandatory=open_mandatory,
+        periods=periods,
+        preview=preview,
+        sel_month=sel_month,
+        sel_year=sel_year,
+        sel_due=sel_due,
+        sel_fee_ids=sel_fee_ids,
     )
 
 
-@fees_bp.route("/notifications/send", methods=["GET"])
+@fees_bp.route("/billing-periods/commit", methods=["POST"])
+@bqt_required
+def commit_billing_period():
+    """Chốt danh sách phiếu công nợ kỳ phí bắt buộc nguyên tử (ACID)."""
+    month = request.form.get("month", type=int)
+    year = request.form.get("year", type=int)
+    due_dt = parse_date_vn(request.form.get("due_date") or "")
+    fee_ids = [int(x) for x in request.form.getlist("fee_ids") if x.isdigit()]
+
+    if not month or not year or not due_dt:
+        flash("Thiếu thông tin kỳ thu hoặc hạn thanh toán.", "danger")
+        return redirect(url_for("fees.billing_periods"))
+
+    preview, err_msg = _compute_period_preview(month, year, fee_ids, due_dt)
+    if err_msg or not preview:
+        flash(err_msg or "Không thể chốt kỳ thu phí.", "danger")
+        return redirect(url_for("fees.billing_periods"))
+
+    period = BillingPeriod(
+        period_code=preview["period_code"],
+        month=month,
+        year=year,
+        due_date=due_dt,
+        status=PERIOD_STATUS_FINALIZED,
+        notes=f"Kỳ thu phí vận hành tháng {month:02d}/{year}",
+        created_by=g.current_user.id,
+    )
+    db.session.add(period)
+    db.session.flush()
+
+    for r in preview["rows"]:
+        inv = Invoice(
+            billing_period_id=period.id,
+            household_id=r["household"].id,
+            previous_debt_snapshot=r["previous_debt"],
+            created_by=g.current_user.id,
+        )
+        db.session.add(inv)
+        db.session.flush()
+        for it in r["items"]:
+            ft = it["fee_type"]
+            db.session.add(
+                InvoiceItem(
+                    invoice_id=inv.id,
+                    fee_type_id=ft.id,
+                    fee_name_snapshot=ft.name,
+                    area_sqm_snapshot=r["area"],
+                    unit_price_snapshot=int(ft.unit_price),
+                    amount=it["amount"],
+                )
+            )
+    db.session.commit()
+    flash(
+        f"Chốt danh sách khoản phí bắt buộc kỳ {period.display_name} thành công cho {len(preview['rows'])} hộ gia đình.",
+        "success",
+    )
+    return redirect(url_for("fees.send_notifications", period_id=period.id))
+
+
+# ==============================================================================
+# PHÁT HÀNH THÔNG BÁO KHOẢN THU & PHIẾU BÁO PHÍ IN ẤN (UC14)
+# ==============================================================================
+
+
+@fees_bp.route("/notifications/send", methods=["GET", "POST"])
 @bqt_required
 def send_notifications():
-    """UC14: Phát hành thông báo khoản thu In-app tới các hộ gia đình."""
-    return render_template(
-        "fees/placeholder.html",
-        section="Khoản thu & Thông báo",
-        icon="bi-megaphone",
-        uc_code="UC14",
-        uc_title="Gửi thông báo thu phí",
-        owner="Thành viên 3 (TV3 — Nguyễn Hoàng Oanh)",
-        description="Phát hành thông báo In-app gắn trực tiếp từng hộ gia đình kèm hướng dẫn tài khoản BQT và bản in phiếu báo phí.",
+    """Soạn và phát hành thông báo khoản thu In-app tới từng hộ gia đình kèm bản in phiếu báo phí."""
+    periods = BillingPeriod.query.order_by(BillingPeriod.year.desc(), BillingPeriod.month.desc()).all()
+    open_voluntary = FeeType.query.filter_by(
+        fee_group=FEE_GROUP_VOLUNTARY, status=FEE_STATUS_OPEN
+    ).order_by(FeeType.id.desc()).all()
+    active_households = (
+        Household.query.options(selectinload(Household.apartment), selectinload(Household.residents))
+        .join(Apartment, Household.apartment_id == Apartment.id)
+        .filter(Household.status == HOUSEHOLD_ACTIVE)
+        .order_by(Apartment.floor_number.asc(), Apartment.apartment_number.asc())
+        .all()
     )
+
+    default_bank = (
+        f"STK: {current_app.config['BQT_ACCOUNT_NO']} – "
+        f"{current_app.config['BQT_BANK_NAME']} – Chủ TK: {current_app.config['BQT_ACCOUNT_NAME']}"
+    )
+    preselect_period_id = request.args.get("period_id", type=int) or (periods[0].id if periods else None)
+
+    if request.method == "POST":
+        source_type = (request.form.get("source_type") or NOTIF_MANDATORY).strip()
+        period_id = request.form.get("billing_period_id", type=int)
+        fee_type_id = request.form.get("fee_type_id", type=int)
+        target_scope = (request.form.get("target_scope") or "ALL").strip()
+        manual_ids = {int(x) for x in request.form.getlist("household_ids") if x.isdigit()}
+        title = (request.form.get("title") or "").strip()
+        due_date = parse_date_vn(request.form.get("due_date") or "")
+        bank_info = (request.form.get("bank_info") or "").strip()
+        note = (request.form.get("note") or "").strip()
+
+        errs = []
+        if len(title) < 5 or len(title) > 200:
+            errs.append("Tiêu đề thông báo phải từ 5–200 ký tự.")
+        if not due_date:
+            errs.append("Vui lòng nhập Hạn nộp hợp lệ.")
+        if not bank_info or len(bank_info) > 250:
+            errs.append("Vui lòng nhập Thông tin tài khoản BQT (tối đa 250 ký tự).")
+        if target_scope == "MANUAL" and not manual_ids:
+            errs.append("Vui lòng chọn ít nhất 01 hộ gia đình khi gửi thủ công.")
+
+        if errs:
+            flash(" ".join(errs), "danger")
+            return redirect(url_for("fees.send_notifications"))
+
+        batch_code = generate_sequence_code("BATCH", Notification, "batch_code", sep="_", digits=3)
+        created_count = 0
+
+        if source_type == NOTIF_MANDATORY:
+            period = db.session.get(BillingPeriod, period_id) if period_id else None
+            if not period:
+                flash("Vui lòng chọn Kỳ thu phí bắt buộc đã chốt.", "danger")
+                return redirect(url_for("fees.send_notifications"))
+
+            invoices = (
+                Invoice.query.options(
+                    selectinload(Invoice.household).selectinload(Household.apartment),
+                    selectinload(Invoice.household).selectinload(Household.residents),
+                    selectinload(Invoice.items),
+                    selectinload(Invoice.allocations).selectinload(PaymentAllocation.payment),
+                )
+                .filter_by(billing_period_id=period.id)
+                .all()
+            )
+            for inv in invoices:
+                hh = inv.household
+                if hh.status != HOUSEHOLD_ACTIVE:
+                    continue
+                if target_scope == "DEBT_ONLY" and inv.remaining_debt <= 0:
+                    continue
+                if target_scope == "MANUAL" and hh.id not in manual_ids:
+                    continue
+
+                head = hh.head_resident
+                lines = [
+                    f"Kính gửi hộ gia đình ông/bà {head.full_name if head else ''} – Căn hộ {hh.apartment.apartment_number} ({hh.household_code}),",
+                    f"Diện tích căn hộ tính phí: {format_area(inv.area_sqm_snapshot)} m².",
+                ]
+                for it in inv.items:
+                    lines.append(
+                        f"• {it.fee_name_snapshot}: {format_area(it.area_sqm_snapshot)} m² × {format_vnd(it.unit_price_snapshot)} đ = {format_vnd(it.amount)} VNĐ"
+                    )
+                lines.append(
+                    f"• Tổng phí kỳ {period.display_name}: {format_vnd(inv.total_amount)} VNĐ "
+                    f"(Đã xác nhận: {format_vnd(inv.paid_amount)} VNĐ | Còn nợ kỳ này: {format_vnd(inv.remaining_debt)} VNĐ)."
+                )
+                if inv.previous_debt_snapshot > 0:
+                    lines.append(f"• Nợ tồn đọng kỳ trước (tham chiếu): {format_vnd(inv.previous_debt_snapshot)} VNĐ.")
+                lines.append(f"Hạn nộp: {format_date_vn(due_date)}.")
+                if note:
+                    lines.append(f"Ghi chú: {note}")
+
+                ncode = generate_sequence_code("TB", Notification, "notif_code", sep="_", digits=3)
+                db.session.add(
+                    Notification(
+                        notif_code=ncode,
+                        batch_code=batch_code,
+                        household_id=hh.id,
+                        notif_type=NOTIF_MANDATORY,
+                        billing_period_id=period.id,
+                        fee_type_id=None,
+                        title=f"{title} – Căn hộ {hh.apartment.apartment_number}",
+                        content="\n".join(lines),
+                        due_date=due_date,
+                        bank_info=bank_info,
+                        created_by=g.current_user.id,
+                    )
+                )
+                db.session.flush()
+                created_count += 1
+        else:
+            ft = db.session.get(FeeType, fee_type_id) if fee_type_id else None
+            if not ft or ft.fee_group != FEE_GROUP_VOLUNTARY or ft.status != FEE_STATUS_OPEN:
+                flash("Vui lòng chọn Đợt đóng góp tự nguyện đang mở.", "danger")
+                return redirect(url_for("fees.send_notifications"))
+
+            for hh in active_households:
+                if target_scope == "MANUAL" and hh.id not in manual_ids:
+                    continue
+                head = hh.head_resident
+                sug = (
+                    f"Mức ủng hộ tham khảo: {format_vnd(ft.suggested_amount)} VNĐ (hoàn toàn tự nguyện, không bắt buộc)."
+                    if ft.suggested_amount
+                    else "Mức ủng hộ tùy tâm theo tinh thần tự nguyện."
+                )
+                lines = [
+                    f"Kính gửi hộ gia đình ông/bà {head.full_name if head else ''} – Căn hộ {hh.apartment.apartment_number},",
+                    f"Ban quản trị Chung cư BlueMoon trân trọng thông báo đợt vận động: {ft.name}.",
+                    ft.description or "",
+                    sug,
+                    f"Thời hạn tiếp nhận đến ngày {format_date_vn(due_date)}.",
+                ]
+                if note:
+                    lines.append(f"Ghi chú: {note}")
+
+                ncode = generate_sequence_code("TB", Notification, "notif_code", sep="_", digits=3)
+                db.session.add(
+                    Notification(
+                        notif_code=ncode,
+                        batch_code=batch_code,
+                        household_id=hh.id,
+                        notif_type=NOTIF_VOLUNTARY,
+                        billing_period_id=None,
+                        fee_type_id=ft.id,
+                        title=title,
+                        content="\n".join([x for x in lines if x]),
+                        due_date=due_date,
+                        bank_info=bank_info,
+                        created_by=g.current_user.id,
+                    )
+                )
+                db.session.flush()
+                created_count += 1
+
+        if created_count == 0:
+            db.session.rollback()
+            flash("Không có hộ gia đình nào thuộc phạm vi nhận thông báo đã chọn.", "warning")
+            return redirect(url_for("fees.send_notifications"))
+
+        db.session.commit()
+        flash(f"Đã phát hành thông báo khoản thu thành công tới {created_count} hộ gia đình.", "success")
+        return redirect(url_for("fees.send_notifications", last_batch=batch_code))
+
+    recent_notifs = (
+        Notification.query.options(
+            selectinload(Notification.household).selectinload(Household.apartment)
+        )
+        .order_by(Notification.id.desc())
+        .limit(30)
+        .all()
+    )
+
+    return render_template(
+        "fees/send_notifications.html",
+        periods=periods,
+        open_voluntary=open_voluntary,
+        active_households=active_households,
+        preselect_period_id=preselect_period_id,
+        default_bank=default_bank,
+        recent_notifs=recent_notifs,
+        last_batch=request.args.get("last_batch") or "",
+        today_iso=date.today().isoformat(),
+    )
+
+
+@fees_bp.route("/notifications/print/<batch_code>", methods=["GET"])
+@bqt_required
+def print_notices(batch_code: str):
+    """Bản in phiếu báo phí chuẩn PDF cho toàn bộ đợt thông báo."""
+    notifs = (
+        Notification.query.options(
+            selectinload(Notification.household).selectinload(Household.apartment),
+            selectinload(Notification.household).selectinload(Household.residents),
+        )
+        .filter_by(batch_code=batch_code)
+        .order_by(Notification.id.asc())
+        .all()
+    )
+    if not notifs:
+        flash("Không tìm thấy phiếu báo phí cho đợt phát hành này.", "warning")
+        return redirect(url_for("fees.send_notifications"))
+    return render_template("fees/print_notices.html", notifications=notifs, batch_code=batch_code)
