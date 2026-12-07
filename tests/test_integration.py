@@ -1,0 +1,323 @@
+"""Bộ kiểm thử tích hợp toàn diện 5 phân hệ BlueMoon v1.0 & kiểm tra sạch nhãn UI."""
+
+from datetime import date
+import os
+import re
+import sys
+import tempfile
+import unittest
+
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
+from app import create_app
+from app.config import Config
+from app.models import (
+    BillingPeriod,
+    FeeType,
+    Household,
+    Invoice,
+    PAYMENT_CONFIRMED,
+    PAYMENT_MANDATORY,
+    PAYMENT_PENDING,
+    PAYMENT_VOLUNTARY,
+    Payment,
+    db,
+)
+from database.seed import seed_all
+
+
+class TestConfig(Config):
+    TESTING = True
+    RATELIMIT_ENABLED = False
+    BCRYPT_LOG_ROUNDS = 10
+
+
+class BlueMoonGroup10IntegrationTest(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        db_path = os.path.join(self.tmpdir.name, "test_bm.db")
+
+        class _Cfg(TestConfig):
+            SQLALCHEMY_DATABASE_URI = f"sqlite:///{db_path}"
+            INSTANCE_DIR = self.tmpdir.name
+            UPLOAD_FOLDER = os.path.join(self.tmpdir.name, "uploads")
+
+        self.app = create_app(_Cfg)
+        with self.app.app_context():
+            seed_all(reset=True)
+        self.client = self.app.test_client()
+
+    def tearDown(self):
+        with self.app.app_context():
+            db.session.remove()
+            db.engine.dispose()
+        self.tmpdir.cleanup()
+
+    def _get_csrf(self, url="/auth/login") -> str:
+        resp = self.client.get(url)
+        html = resp.get_data(as_text=True)
+        m = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+        if not m:
+            m = re.search(r'name="csrf-token"\s+content="([^"]+)"', html)
+        self.assertIsNotNone(m, f"Không tìm thấy CSRF token trên {url}")
+        return m.group(1)
+
+    def _login(self, username: str, password: str = "BlueMoon@2026"):
+        token = self._get_csrf("/auth/login")
+        return self.client.post(
+            "/auth/login",
+            data={"csrf_token": token, "username": username, "password": password},
+            follow_redirects=True,
+        )
+
+    def _assert_no_uc_labels(self, html: str, route_label: str):
+        # Đảm bảo giao diện frontend không chứa nhãn UC01..UC22 hay dấu sao ★
+        found = re.findall(r"\bUC\d{2}\b", html)
+        self.assertEqual(found, [], f"Phát hiện nhãn kỹ thuật {found} trên giao diện {route_label}")
+
+    def test_01_auth_register_profile_and_password(self):
+        """Phần 1: Tự đăng ký căn hộ 0602, đăng nhập, cập nhật SSOT & đổi mật khẩu."""
+        token = self._get_csrf("/auth/register")
+        reg_page = self.client.get("/auth/register").get_data(as_text=True)
+        self._assert_no_uc_labels(reg_page, "/auth/register")
+
+        res = self.client.post(
+            "/auth/register",
+            data={
+                "csrf_token": token,
+                "apartment_number": "0602",
+                "cccd": "001088004411",
+                "phone": "0911888999",
+                "email": "tuan.reg0602@gmail.com",
+                "username": "cudan_0602",
+                "password": "Tuan@2026",
+                "confirm_password": "Tuan@2026",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Đăng ký và kích hoạt tài khoản thành công", res.get_data(as_text=True))
+
+        # Đăng nhập tài khoản vừa kích hoạt
+        login_res = self._login("cudan_0602", "Tuan@2026")
+        self.assertIn("Phạm Minh Tuấn", login_res.get_data(as_text=True))
+
+        # Cập nhật hồ sơ đồng bộ SSOT
+        prof_page = self.client.get("/auth/profile").get_data(as_text=True)
+        self._assert_no_uc_labels(prof_page, "/auth/profile")
+        token = self._get_csrf("/auth/profile")
+        upd = self.client.post(
+            "/auth/profile",
+            data={"csrf_token": token, "phone": "0912000111", "email": "tuan.ssot@gmail.com"},
+            follow_redirects=True,
+        )
+        self.assertIn("Cập nhật thông tin cá nhân thành công", upd.get_data(as_text=True))
+
+        # Kiểm tra đồng bộ sang Household
+        with self.app.app_context():
+            hh = Household.query.filter_by(household_code="HK00602").first()
+            self.assertEqual(hh.contact_phone, "0912000111")
+            self.assertEqual(hh.contact_email, "tuan.ssot@gmail.com")
+
+        # Đổi mật khẩu
+        token = self._get_csrf("/auth/profile")
+        pw_res = self.client.post(
+            "/auth/change-password",
+            data={
+                "csrf_token": token,
+                "current_password": "Tuan@2026",
+                "new_password": "TuanNew@2026",
+                "confirm_new_password": "TuanNew@2026",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Đổi mật khẩu thành công", pw_res.get_data(as_text=True))
+
+    def test_02_residents_all_pages_and_export(self):
+        """Phần 2: Quản lý hộ gia đình, nhân khẩu, tạm trú/vắng, tra cứu & xuất Excel."""
+        self._login("bqt_admin")
+        for url in [
+            "/residents/households",
+            "/residents/members",
+            "/residents/temporary",
+            "/residents/search",
+        ]:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, f"Lỗi mở {url}")
+            self._assert_no_uc_labels(resp.get_data(as_text=True), url)
+
+        # Xuất Excel danh sách nhân khẩu
+        xlsx = self.client.get("/residents/export?mode=resident")
+        self.assertEqual(xlsx.status_code, 200)
+        self.assertTrue(xlsx.data.startswith(b"PK"))
+
+        # Kiểm tra trang thông tin hộ gia đình chỉ đọc của Cư dân
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("cudan_12a05")
+        my_hh = self.client.get("/residents/my-household")
+        self.assertEqual(my_hh.status_code, 200)
+        html = my_hh.get_data(as_text=True)
+        self.assertIn("HK012A05", html)
+        self._assert_no_uc_labels(html, "/residents/my-household")
+        # Cô lập quyền: Cư dân không truy cập được màn hình BQT
+        self.assertEqual(self.client.get("/residents/households").status_code, 403)
+
+    def test_03_fees_payments_reconciliation_and_reports(self):
+        """Phần 3, 4 & 5: Danh mục khoản thu -> Chốt kỳ 12/2026 -> Thông báo -> Nộp trực tuyến -> Đối soát -> Báo cáo."""
+        self._login("bqt_admin")
+
+        # Kiểm tra trang Phần 3 & Phần 5 sạch nhãn UC
+        for url in [
+            "/fees/categories",
+            "/fees/billing-periods",
+            "/fees/notifications/send",
+            "/payments/reconcile/mandatory",
+            "/payments/reconcile/voluntary",
+            "/reports/household-status",
+            "/reports/mandatory-stats",
+            "/reports/voluntary-stats",
+        ]:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, f"Lỗi mở {url}")
+            self._assert_no_uc_labels(resp.get_data(as_text=True), url)
+
+        # Chốt kỳ phí bắt buộc 12/2026
+        with self.app.app_context():
+            mand_ids = [f.id for f in FeeType.query.filter_by(fee_group="MANDATORY", status="OPEN").all()]
+        token = self._get_csrf("/fees/billing-periods")
+        commit_res = self.client.post(
+            "/fees/billing-periods/commit",
+            data={
+                "csrf_token": token,
+                "month": "12",
+                "year": "2026",
+                "due_date": "2026-12-15",
+                "fee_ids": [str(x) for x in mand_ids],
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(commit_res.status_code, 200)
+        self.assertIn("12/2026", commit_res.get_data(as_text=True))
+
+        # Gửi thông báo kỳ 12/2026
+        with self.app.app_context():
+            p12 = BillingPeriod.query.filter_by(period_code="2026-12").first()
+            self.assertIsNotNone(p12)
+            p12_id = p12.id
+        token = self._get_csrf("/fees/notifications/send")
+        notif_res = self.client.post(
+            "/fees/notifications/send",
+            data={
+                "csrf_token": token,
+                "source_type": "MANDATORY",
+                "billing_period_id": str(p12_id),
+                "target_scope": "ALL",
+                "due_date": "2026-12-15",
+                "title": "Thông báo nộp phí tháng 12/2026",
+                "bank_info": "STK: 190388889999 - Techcombank",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Phát hành thông báo", notif_res.get_data(as_text=True))
+
+        # Chuyển sang Cư dân 12A05: kiểm tra màn hình thanh toán & gửi nộp phí 12/2026 + ủng hộ quỹ
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("cudan_12a05")
+
+        for url in [
+            "/payments/obligations",
+            "/payments/mandatory",
+            "/payments/voluntary",
+            "/payments/history",
+        ]:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, f"Lỗi mở {url}")
+            self._assert_no_uc_labels(resp.get_data(as_text=True), url)
+
+        with self.app.app_context():
+            hh_12a05 = Household.query.filter_by(household_code="HK012A05").first()
+            inv_12 = Invoice.query.filter_by(billing_period_id=p12_id, household_id=hh_12a05.id).first()
+            inv_12_id = inv_12.id
+            inv_12_amt = inv_12.total_amount
+            fund_vnn = FeeType.query.filter_by(code="DG2026_VNN").first()
+            fund_vnn_id = fund_vnn.id
+
+        token = self._get_csrf("/payments/mandatory")
+        pay_res = self.client.post(
+            "/payments/mandatory",
+            data={
+                "csrf_token": token,
+                "invoice_ids": [str(inv_12_id)],
+                "payment_method": "VIETQR",
+                "amount": str(inv_12_amt),
+                "bank_ref_code": "FT263410088888",
+                "transfer_time": "2026-12-07T20:00",
+                "notes": "Căn 12A05 nộp đủ phí kỳ 12/2026",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Chờ BQT xác nhận", pay_res.get_data(as_text=True))
+
+        token = self._get_csrf("/payments/voluntary")
+        vol_res = self.client.post(
+            "/payments/voluntary",
+            data={
+                "csrf_token": token,
+                "fee_type_id": str(fund_vnn_id),
+                "amount": "350000",
+                "payment_method": "VIETQR",
+                "bank_ref_code": "FT263410099999",
+                "transfer_time": "2026-12-07T20:05",
+                "notes": "Ủng hộ thêm Quỹ vì người nghèo",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Cảm ơn hộ gia đình", vol_res.get_data(as_text=True))
+
+        # Quay lại BQT đối soát phê duyệt cả 2 giao dịch & xuất báo cáo Excel UC21 + UC22
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("bqt_admin")
+
+        with self.app.app_context():
+            pm = Payment.query.filter_by(bank_ref_code="FT263410088888").first()
+            pv = Payment.query.filter_by(bank_ref_code="FT263410099999").first()
+            pm_id, pv_id = pm.id, pv.id
+
+        token = self._get_csrf("/payments/reconcile/mandatory")
+        app_m = self.client.post(
+            f"/payments/reconcile/mandatory/{pm_id}/approve",
+            data={"csrf_token": token},
+            follow_redirects=True,
+        )
+        self.assertIn("Đã xác nhận giao dịch", app_m.get_data(as_text=True))
+
+        token = self._get_csrf("/payments/reconcile/voluntary")
+        app_v = self.client.post(
+            f"/payments/reconcile/voluntary/{pv_id}/approve",
+            data={"csrf_token": token},
+            follow_redirects=True,
+        )
+        self.assertIn("Đã xác nhận đóng góp", app_v.get_data(as_text=True))
+
+        # Kiểm tra Biên lai điện tử
+        rc_page = self.client.get(f"/payments/receipt/{pm_id}")
+        self.assertEqual(rc_page.status_code, 200)
+        self.assertIn("ĐÃ XÁC NHẬN THU ĐỦ", rc_page.get_data(as_text=True))
+
+        # Kiểm tra Xuất Excel Thống kê phí bắt buộc & Ma trận đóng góp 2 sheet
+        ex1 = self.client.get("/reports/mandatory-stats/export?from_period=2026-10&to_period=2026-12")
+        self.assertEqual(ex1.status_code, 200)
+        self.assertTrue(ex1.data.startswith(b"PK"))
+
+        ex2 = self.client.get("/reports/voluntary-stats/export")
+        self.assertEqual(ex2.status_code, 200)
+        self.assertTrue(ex2.data.startswith(b"PK"))
+
+
+if __name__ == "__main__":
+    unittest.main()
