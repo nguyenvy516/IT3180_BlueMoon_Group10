@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_status_badge, render_empty_state %}
+
+{% block title %}Lịch sử đóng tiền{% endblock %}
+{% block page_title %}Lịch sử đóng tiền &amp; Biên lai điện tử{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Cổng thông tin Cư dân</li>
+    <li class="breadcrumb-item active" aria-current="page">Lịch sử đóng tiền</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<form method="get" action="{{ url_for('payments.history') }}" class="card bm-card mb-3" data-no-loading>
+  <div class="card-body py-2 px-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-medium mb-1">Từ ngày</label>
+        <input type="date" name="from_date" value="{{ from_date }}" class="form-control form-control-sm">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-medium mb-1">Đến ngày</label>
+        <input type="date" name="to_date" value="{{ to_date }}" class="form-control form-control-sm">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Loại khoản thu</label>
+        <select name="payment_type" class="form-select form-select-sm">
+          <option value="">Tất cả</option>
+          <option value="MANDATORY" {% if ptype == 'MANDATORY' %}selected{% endif %}>Phí bắt buộc</option>
+          <option value="VOLUNTARY" {% if ptype == 'VOLUNTARY' %}selected{% endif %}>Đóng góp tự nguyện</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Trạng thái đối soát</label>
+        <select name="status" class="form-select form-select-sm">
+          <option value="">Tất cả</option>
+          <option value="PENDING" {% if status == 'PENDING' %}selected{% endif %}>Chờ BQT xác nhận</option>
+          <option value="CONFIRMED" {% if status == 'CONFIRMED' %}selected{% endif %}>Đã xác nhận</option>
+          <option value="REJECTED" {% if status == 'REJECTED' %}selected{% endif %}>Bị từ chối</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Lọc</button>
+        <a href="{{ url_for('payments.history') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+<div class="card bm-card">
+  <div class="card-body p-0">
+    {% if payments %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="text-col ps-3">Mã GD / Biên lai</th>
+            <th class="center-col">Thời điểm tạo</th>
+            <th class="text-col">Loại &amp; Nội dung</th>
+            <th class="num-col">Số tiền (VNĐ)</th>
+            <th class="text-col">Phương thức</th>
+            <th class="text-col">Trạng thái đối soát</th>
+            <th class="center-col pe-3">Biên lai / Chi tiết</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in payments %}
+          <tr>
+            <td class="text-col ps-3">
+              <code>{{ p.receipt_code or p.transaction_code }}</code>
+              {% if p.bank_ref_code %}
+              <div class="text-muted" style="font-size: 0.74rem;">NH: {{ p.bank_ref_code }}</div>
+              {% endif %}
+            </td>
+            <td class="center-col">{{ p.created_at|datetime_vn }}</td>
+            <td class="text-col">
+              <strong>{{ p.payment_type|status_label }}</strong>
+              <div class="text-muted" style="font-size: 0.76rem;">
+                {% if p.payment_type == 'VOLUNTARY' and p.fee_type %}
+                  {{ p.fee_type.name }}
+                {% else %}
+                  Kỳ {% for a in p.allocations %}{{ a.invoice.billing_period.display_name }}{% if not loop.last %}, {% endif %}{% endfor %}
+                {% endif %}
+              </div>
+              {% if p.status == 'REJECTED' and p.rejection_reason %}
+              <div class="text-danger mt-1" style="font-size: 0.76rem;">
+                <i class="bi bi-exclamation-circle me-1"></i>Lý do từ chối: {{ p.rejection_reason }}
+              </div>
+              {% endif %}
+            </td>
+            <td class="num-col fw-bold">{{ p.amount|vnd }}</td>
+            <td class="text-col">{{ p.payment_method|status_label }}</td>
+            <td class="text-col">{{ render_status_badge(p.status) }}</td>
+            <td class="center-col pe-3 text-nowrap">
+              {% if p.status == 'CONFIRMED' %}
+              <a href="{{ url_for('payments.receipt', payment_id=p.id) }}" target="_blank" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-printer me-1" aria-hidden="true"></i>In biên lai
+              </a>
+              {% elif p.proof_file %}
+              <a href="{{ url_for('static', filename=p.proof_file) }}" target="_blank" class="btn btn-outline-secondary btn-sm">Xem chứng từ</a>
+              {% else %}
+              <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Hộ gia đình chưa có lịch sử giao dịch nào", "", icon="bi-clock-history") }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

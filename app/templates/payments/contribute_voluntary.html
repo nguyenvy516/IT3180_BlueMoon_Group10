@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_empty_state %}
+
+{% block title %}Đóng góp tự nguyện{% endblock %}
+{% block page_title %}Tham gia đóng góp tự nguyện{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Cổng thông tin Cư dân</li>
+    <li class="breadcrumb-item active" aria-current="page">Đóng góp tự nguyện</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+{% if not open_campaigns %}
+<div class="card bm-card">
+  {{ render_empty_state("Hiện không có đợt đóng góp tự nguyện nào đang mở tiếp nhận", "", icon="bi-heart") }}
+</div>
+{% else %}
+<form method="post" action="{{ url_for('payments.contribute_voluntary') }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="row g-3">
+    <div class="col-12 col-lg-5">
+      <div class="card bm-card h-100">
+        <div class="card-header bg-white border-bottom py-3">
+          <h2 class="h6 fw-bold mb-0"><i class="bi bi-qr-code-scan me-2 text-success" aria-hidden="true"></i>Mã VietQR tiếp nhận đóng góp</h2>
+        </div>
+        <div class="card-body text-center">
+          <img id="vol-qr-img" src="{{ qr_url }}" alt="Mã VietQR quỹ tự nguyện" class="img-fluid border rounded p-2 mb-3" style="max-width: 220px;">
+          <div class="text-start small bg-light border rounded p-3">
+            <div>Ngân hàng: <strong>{{ bank.bank_name }}</strong></div>
+            <div>Số tài khoản: <strong class="text-primary">{{ bank.account_no }}</strong></div>
+            <div>Chủ tài khoản: <strong>{{ bank.account_name }}</strong></div>
+            <div>Nội dung CK gợi ý: <code id="vol-qr-syntax" class="fw-bold">{{ add_info }}</code></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+      <div class="card bm-card h-100">
+        <div class="card-header bg-white border-bottom py-3">
+          <h2 class="h6 fw-bold mb-0"><i class="bi bi-heart-fill me-2 text-success" aria-hidden="true"></i>Khai báo thông tin đóng góp</h2>
+        </div>
+        <div class="card-body">
+          <div class="alert alert-success border-0 bg-success-subtle text-success-emphasis small mb-3">
+            Khoản đóng góp hoàn toàn tự nguyện, tùy tâm (tối thiểu 1.000 VNĐ), không ép định mức và không phát sinh công nợ.
+          </div>
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label small fw-medium">Chọn quỹ / đợt vận động <span class="text-danger">*</span></label>
+              <select name="fee_type_id" id="vol-camp-sel" class="form-select form-select-sm {% if errors.get('fee_type_id') %}is-invalid{% endif %}">
+                {% for c in open_campaigns %}
+                <option value="{{ c.id }}" data-code="{{ c.code }}" data-sug="{{ c.suggested_amount or 200000 }}" {% if c.id == preselect_id %}selected{% endif %}>
+                  {{ c.name }} (đến {{ c.end_date|date_vn }})
+                </option>
+                {% endfor %}
+              </select>
+              {% if errors.get('fee_type_id') %}<div class="invalid-feedback">{{ errors.get('fee_type_id') }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Số tiền ủng hộ (VNĐ) <span class="text-danger">*</span></label>
+              <input type="number" name="amount" id="vol-amount" value="{{ default_sug }}" class="form-control form-control-sm {% if errors.get('amount') %}is-invalid{% endif %}" required>
+              <div class="d-flex flex-wrap gap-1 mt-1">
+                {% for amt in [100000, 200000, 500000, 1000000] %}
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="setVolAmt({{ amt }})">{{ amt|vnd }}đ</button>
+                {% endfor %}
+              </div>
+              {% if errors.get('amount') %}<div class="invalid-feedback">{{ errors.get('amount') }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Phương thức nộp <span class="text-danger">*</span></label>
+              <select name="payment_method" class="form-select form-select-sm">
+                <option value="VIETQR">Quét mã VietQR</option>
+                <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Mã giao dịch ngân hàng <span class="text-danger">*</span></label>
+              <input type="text" name="bank_ref_code" class="form-control form-control-sm {% if errors.get('bank_ref_code') %}is-invalid{% endif %}" placeholder="VD: FT263150148920" required>
+              {% if errors.get('bank_ref_code') %}<div class="invalid-feedback">{{ errors.get('bank_ref_code') }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Thời điểm chuyển khoản <span class="text-danger">*</span></label>
+              <input type="datetime-local" name="transfer_time" value="{{ now_dt_local }}" class="form-control form-control-sm {% if errors.get('transfer_time') %}is-invalid{% endif %}" required>
+              {% if errors.get('transfer_time') %}<div class="invalid-feedback">{{ errors.get('transfer_time') }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Ảnh biên lai chuyển khoản (Tùy chọn)</label>
+              <input type="file" name="proof_file" accept=".jpg,.jpeg,.png,.pdf" class="form-control form-control-sm {% if errors.get('proof_file') %}is-invalid{% endif %}">
+              {% if errors.get('proof_file') %}<div class="invalid-feedback">{{ errors.get('proof_file') }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Lời nhắn gửi Ban quản trị</label>
+              <input type="text" name="notes" class="form-control form-control-sm" placeholder="VD: Gia đình căn hộ {{ apt_num }} ủng hộ">
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-success btn-sm px-3">
+              <i class="bi bi-heart-fill me-1" aria-hidden="true"></i>Gửi xác nhận đóng góp
+            </button>
+            <a href="{{ url_for('payments.obligations') }}" class="btn btn-outline-secondary btn-sm">Hủy / Quay lại</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function refreshVolQr() {
+  const sel = document.getElementById("vol-camp-sel");
+  const amtIn = document.getElementById("vol-amount");
+  const qrImg = document.getElementById("vol-qr-img");
+  const synEl = document.getElementById("vol-qr-syntax");
+  if (!sel || !amtIn || !qrImg) return;
+  const code = sel.options[sel.selectedIndex].dataset.code || "QUY";
+  const amt = Math.max(0, Number(amtIn.value || 0));
+  const syntax = "{{ apt_num }} UNGHO " + code;
+  synEl.textContent = syntax;
+  qrImg.src = "https://img.vietqr.io/image/{{ bank.bank_id }}-{{ bank.account_no }}-compact2.png?amount=" + amt + "&addInfo=" + encodeURIComponent(syntax) + "&accountName=" + encodeURIComponent("{{ bank.account_name }}");
+}
+function setVolAmt(val) {
+  document.getElementById("vol-amount").value = val;
+  refreshVolQr();
+}
+document.getElementById("vol-camp-sel")?.addEventListener("change", function() {
+  const sug = this.options[this.selectedIndex].dataset.sug;
+  if (sug) document.getElementById("vol-amount").value = sug;
+  refreshVolQr();
+});
+document.getElementById("vol-amount")?.addEventListener("input", refreshVolQr);
+</script>
+{% endblock %}
