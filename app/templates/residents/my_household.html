@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_kpi_card, render_status_badge %}
+
+{% block title %}Thông tin hộ gia đình{% endblock %}
+{% block page_title %}Thông tin hộ gia đình{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Cổng thông tin Cư dân</li>
+    <li class="breadcrumb-item active" aria-current="page">Thông tin hộ gia đình</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="alert alert-info border-0 bg-info-subtle text-info-emphasis small mb-3">
+  <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+  Hồ sơ hộ gia đình và diện tích căn hộ hiển thị ở chế độ <strong>chỉ đọc</strong>. Nếu phát hiện sai sót về diện tích hoặc thông tin nhân khẩu, quý cư dân vui lòng liên hệ trực tiếp văn phòng Ban quản trị để xác minh và cập nhật hồ sơ gốc.
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-12 col-sm-6 col-xl-3">
+    {{ render_kpi_card("Số căn hộ & Tầng", household.apartment.apartment_number, subtitle=household.apartment.floor ~ " · Mã hộ: " ~ household.household_code, icon="bi-house-door-fill", tone="primary") }}
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    {{ render_kpi_card("Diện tích tính phí", household.apartment.area_sqm|area ~ " m²", subtitle="Căn cứ tính phí bắt buộc hằng tháng", icon="bi-aspect-ratio", tone="success") }}
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    {% set head = household.head_resident %}
+    {{ render_kpi_card("Chủ hộ đại diện", head.full_name if head else "—", subtitle="Ngày chuyển đến: " ~ household.move_in_date|date_vn, icon="bi-person-badge", tone="info") }}
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    {{ render_kpi_card("Sĩ số nhân khẩu", members|length ~ " người", subtitle="Liên hệ: " ~ household.contact_phone, icon="bi-people-fill", tone="warning") }}
+  </div>
+</div>
+
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3">
+    <h2 class="h6 fw-bold mb-0">Danh sách thành viên nhân khẩu trong hộ</h2>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="center-col ps-3">STT</th>
+            <th class="text-col">Họ và tên</th>
+            <th class="center-col">Ngày sinh &amp; Giới tính</th>
+            <th class="text-col">Số CCCD / Định danh</th>
+            <th class="text-col">Quan hệ với chủ hộ</th>
+            <th class="text-col pe-3">Trạng thái cư trú</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in members %}
+          <tr>
+            <td class="center-col ps-3">{{ loop.index }}</td>
+            <td class="text-col fw-semibold">{{ m.full_name }}</td>
+            <td class="center-col">
+              {{ m.date_of_birth|date_vn if m.date_of_birth else '—' }}
+              {% if m.gender %}– {{ m.gender|status_label }}{% endif %}
+            </td>
+            <td class="text-col">{{ m.cccd or 'Chưa cấp' }}</td>
+            <td class="text-col">{{ m.relationship_to_head }}</td>
+            <td class="text-col pe-3">
+              {{ render_status_badge(m.residence_status) }}
+              {% for tr in m.temporary_records %}
+                {% if tr.is_effective_active %}
+                  <div class="text-muted" style="font-size: 0.75rem;">
+                    Thời hạn: {{ tr.start_date|date_vn }} – {{ tr.end_date|date_vn }}
+                  </div>
+                {% endif %}
+              {% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,443 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_status_badge, render_empty_state, render_table_toolbar %}
+
+{% block title %}Hộ gia đình &amp; Căn hộ{% endblock %}
+{% block page_title %}Hộ gia đình &amp; Căn hộ{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Quản lý dân cư</li>
+    <li class="breadcrumb-item active" aria-current="page">Hộ gia đình &amp; Căn hộ</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div>
+    <h2 class="h5 fw-bold mb-1">Quản lý Hộ gia đình &amp; Căn hộ</h2>
+    <p class="text-muted small mb-0">
+      Căn hộ đang trống:
+      {% if vacant_apartments %}
+        {% for a in vacant_apartments %}
+          <span class="badge bg-secondary-subtle text-secondary-emphasis me-1">{{ a.apartment_number }} ({{ a.area_sqm|area }} m²)</span>
+        {% endfor %}
+      {% else %}
+        <span>Không có</span>
+      {% endif %}
+    </p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalHistory">
+      <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Nhật ký biến động hộ
+    </button>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateHousehold">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm mới hộ gia đình
+    </button>
+  </div>
+</div>
+
+{% call render_table_toolbar(
+  url_for('residents.households'),
+  search_value=q,
+  search_placeholder="Tìm Mã hộ, Số căn hộ, Chủ hộ, CCCD...",
+  reset_url=url_for('residents.households'),
+  has_filters=(status_filter != '')
+) %}
+  <div class="col-12 col-sm-6 col-md-3">
+    <label for="filter-status" class="form-label small fw-medium mb-1">Trạng thái hộ</label>
+    <select id="filter-status" name="status" class="form-select form-select-sm">
+      <option value="">Tất cả trạng thái</option>
+      <option value="ACTIVE" {% if status_filter == 'ACTIVE' %}selected{% endif %}>Đang cư trú</option>
+      <option value="MOVED_OUT" {% if status_filter == 'MOVED_OUT' %}selected{% endif %}>Đã chuyển đi</option>
+    </select>
+  </div>
+{% endcall %}
+
+<div class="card bm-card">
+  <div class="card-body p-0">
+    {% if households %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="text-col ps-3">Mã hộ gia đình</th>
+            <th class="text-col">Số căn hộ &amp; Tầng</th>
+            <th class="num-col">Diện tích (m²)</th>
+            <th class="text-col">Chủ hộ</th>
+            <th class="center-col">Ngày chuyển đến</th>
+            <th class="num-col">Sĩ số</th>
+            <th class="text-col">Trạng thái</th>
+            <th class="center-col pe-3">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for hh in households %}
+          {% set head = hh.head_resident %}
+          <tr>
+            <td class="text-col ps-3 fw-semibold">{{ hh.household_code }}</td>
+            <td class="text-col">
+              <strong>{{ hh.apartment.apartment_number }}</strong> – {{ hh.apartment.floor }}
+            </td>
+            <td class="num-col">{{ hh.apartment.area_sqm|area }}</td>
+            <td class="text-col">
+              {{ head.full_name if head else '—' }}
+              <div class="text-muted" style="font-size: 0.76rem;">{{ hh.contact_phone }}</div>
+            </td>
+            <td class="center-col">{{ hh.move_in_date|date_vn }}</td>
+            <td class="num-col fw-semibold">{{ hh.active_member_count }}</td>
+            <td class="text-col">{{ render_status_badge(hh.status) }}</td>
+            <td class="center-col pe-3 text-nowrap">
+              <a href="{{ url_for('residents.members', household_id=hh.id) }}" class="btn btn-outline-primary btn-sm">
+                Nhân khẩu
+              </a>
+              <button type="button" class="btn btn-outline-secondary btn-sm"
+                      data-bs-toggle="modal" data-bs-target="#modalEditHH{{ hh.id }}">
+                Cập nhật
+              </button>
+              {% if hh.status == 'ACTIVE' %}
+              <button type="button" class="btn btn-outline-warning btn-sm"
+                      data-bs-toggle="modal" data-bs-target="#modalChangeHH{{ hh.id }}">
+                Biến động
+              </button>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Không tìm thấy hộ gia đình phù hợp", "Thử thay đổi từ khóa hoặc đặt lại bộ lọc.", icon="bi-house-door") }}
+    {% endif %}
+  </div>
+</div>
+
+<!-- Modal Thêm mới hộ gia đình -->
+<div class="modal fade" id="modalCreateHousehold" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Thêm mới Hộ gia đình &amp; Căn hộ</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form method="post" action="{{ url_for('residents.create_household') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          {% if vacant_apartments %}
+          <div class="alert alert-light border small py-2 mb-3">
+            <strong>Chọn nhanh căn hộ trống:</strong>
+            {% for a in vacant_apartments %}
+            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 ms-1"
+                    onclick="prefillVacantApt('{{ a.apartment_number }}', '{{ a.floor }}', '{{ a.area_sqm }}')">
+              {{ a.apartment_number }} ({{ a.area_sqm|area }} m²)
+            </button>
+            {% endfor %}
+          </div>
+          {% endif %}
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Số căn hộ <span class="text-danger">*</span></label>
+              <input type="text" name="apartment_number" id="c-apt-num" class="form-control form-control-sm" placeholder="VD: 12A06" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Tầng <span class="text-danger">*</span></label>
+              <input type="text" name="floor" id="c-apt-floor" class="form-control form-control-sm" placeholder="VD: Tầng 12A" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Diện tích sở hữu (m²) <span class="text-danger">*</span></label>
+              <input type="text" name="area_sqm" id="c-apt-area" class="form-control form-control-sm" placeholder="VD: 85,5" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Mã hộ gia đình <span class="text-danger">*</span></label>
+              <input type="text" name="household_code" id="c-hh-code" class="form-control form-control-sm" placeholder="VD: HK012A06" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Ngày chuyển đến <span class="text-danger">*</span></label>
+              <input type="date" name="move_in_date" value="{{ today_iso }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Số điện thoại liên hệ <span class="text-danger">*</span></label>
+              <input type="text" name="contact_phone" maxlength="10" class="form-control form-control-sm" placeholder="09xxxxxxxx" required>
+            </div>
+            <div class="col-md-12">
+              <label class="form-label small fw-medium">Email liên hệ <span class="text-danger">*</span></label>
+              <input type="email" name="contact_email" class="form-control form-control-sm" placeholder="chuho@gmail.com" required>
+            </div>
+          </div>
+
+          <hr class="my-3">
+          <div class="fw-semibold small text-primary mb-2">Thông tin Chủ hộ đại diện ban đầu</div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Họ và tên Chủ hộ <span class="text-danger">*</span></label>
+              <input type="text" name="head_full_name" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Số CCCD (12 chữ số) <span class="text-danger">*</span></label>
+              <input type="text" name="head_cccd" maxlength="12" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Ngày sinh <span class="text-danger">*</span></label>
+              <input type="date" name="head_dob" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Giới tính <span class="text-danger">*</span></label>
+              <select name="head_gender" class="form-select form-select-sm">
+                <option value="MALE">Nam</option>
+                <option value="FEMALE">Nữ</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Quê quán</label>
+              <input type="text" name="head_hometown" value="Hà Nội" class="form-control form-control-sm">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu thông tin</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Các Modal Cập nhật & Ghi nhận biến động cho từng hộ -->
+{% for hh in households %}
+<div class="modal fade" id="modalEditHH{{ hh.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Cập nhật Hộ {{ hh.household_code }} – Căn hộ {{ hh.apartment.apartment_number }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form method="post" action="{{ url_for('residents.update_household', household_id=hh.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="form-label small fw-medium">Mã hộ gia đình</label>
+              <input type="text" value="{{ hh.household_code }}" class="form-control form-control-sm" readonly>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-medium">Số căn hộ</label>
+              <input type="text" value="{{ hh.apartment.apartment_number }}" class="form-control form-control-sm" readonly>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-medium">Tầng <span class="text-danger">*</span></label>
+              <input type="text" name="floor" value="{{ hh.apartment.floor }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-medium">Diện tích sở hữu (m²) <span class="text-danger">*</span></label>
+              <input type="text" name="area_sqm" value="{{ hh.apartment.area_sqm|area }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-medium">Ngày chuyển đến <span class="text-danger">*</span></label>
+              <input type="date" name="move_in_date" value="{{ hh.move_in_date.isoformat() }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-medium">Số điện thoại <span class="text-danger">*</span></label>
+              <input type="text" name="contact_phone" maxlength="10" value="{{ hh.contact_phone }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-medium">Email liên hệ <span class="text-danger">*</span></label>
+              <input type="email" name="contact_email" value="{{ hh.contact_email }}" class="form-control form-control-sm" required>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{% if hh.status == 'ACTIVE' %}
+{% set non_heads = [] %}
+{% for m in hh.residents %}
+  {% if not m.is_head and m.residence_status in ('PERMANENT', 'TEMPORARY_ABSENCE') %}
+    {% set _ = non_heads.append(m) %}
+  {% endif %}
+{% endfor %}
+<div class="modal fade" id="modalChangeHH{{ hh.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Ghi nhận biến động hộ {{ hh.household_code }} (Căn hộ {{ hh.apartment.apartment_number }})</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form method="post" action="{{ url_for('residents.record_household_change', household_id=hh.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Loại biến động <span class="text-danger">*</span></label>
+              <select name="change_type" class="form-select form-select-sm" onchange="toggleHhChangeFields({{ hh.id }}, this.value)">
+                <option value="MOVE_OUT">Hộ chuyển đi</option>
+                <option value="CHANGE_HEAD">Đổi chủ hộ</option>
+                <option value="SPLIT">Tách hộ sang căn hộ trống</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Ngày biến động <span class="text-danger">*</span></label>
+              <input type="date" name="change_date" value="{{ today_iso }}" max="{{ today_iso }}" class="form-control form-control-sm" required>
+            </div>
+          </div>
+
+          <div id="hh-moveout-{{ hh.id }}">
+            <div class="mb-3">
+              <label class="form-label small fw-medium">Nơi chuyển đến <span class="text-danger">*</span></label>
+              <input type="text" name="destination_address" class="form-control form-control-sm" placeholder="VD: Phường Dịch Vọng Hậu, Cầu Giấy, Hà Nội">
+            </div>
+            <div class="form-check mb-3 small">
+              <input class="form-check-input" type="checkbox" name="force_confirm" value="1" id="forceMove{{ hh.id }}">
+              <label class="form-check-label text-muted" for="forceMove{{ hh.id }}">
+                Xác nhận tiếp tục ghi nhận chuyển đi (lưu vết công nợ tồn đọng nếu hộ vẫn còn dư nợ)
+              </label>
+            </div>
+          </div>
+
+          <div id="hh-changehead-{{ hh.id }}" class="d-none">
+            <div class="row g-3 mb-3">
+              <div class="col-md-7">
+                <label class="form-label small fw-medium">Chọn Chủ hộ mới (≥ 18 tuổi, có CCCD) <span class="text-danger">*</span></label>
+                <select name="new_head_id" class="form-select form-select-sm">
+                  <option value="">-- Chọn nhân khẩu --</option>
+                  {% for m in non_heads %}
+                  <option value="{{ m.id }}">{{ m.full_name }} ({{ m.relationship_to_head }} - CCCD: {{ m.cccd or 'Chưa cấp' }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label small fw-medium">Quan hệ của Chủ hộ cũ với Chủ hộ mới</label>
+                <input type="text" name="old_head_relation" value="Thành viên" class="form-control form-control-sm">
+              </div>
+            </div>
+          </div>
+
+          <div id="hh-split-{{ hh.id }}" class="d-none">
+            <div class="mb-3">
+              <label class="form-label small fw-medium">Chọn nhân khẩu tách sang hộ mới <span class="text-danger">*</span></label>
+              <div class="p-2 border rounded bg-light small">
+                {% if non_heads %}
+                  {% for m in non_heads %}
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="split_member_ids" value="{{ m.id }}" id="sp{{ hh.id }}_{{ m.id }}">
+                    <label class="form-check-label" for="sp{{ hh.id }}_{{ m.id }}">
+                      {{ m.full_name }} (CCCD: {{ m.cccd or 'Chưa cấp' }})
+                    </label>
+                  </div>
+                  {% endfor %}
+                {% else %}
+                  <span class="text-muted">Hộ không có thành viên phụ để tách hộ.</span>
+                {% endif %}
+              </div>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-4">
+                <label class="form-label small fw-medium">Căn hộ trống tiếp nhận <span class="text-danger">*</span></label>
+                <select name="target_apartment_id" class="form-select form-select-sm">
+                  <option value="">-- Chọn căn hộ trống --</option>
+                  {% for a in vacant_apartments %}
+                  <option value="{{ a.id }}">{{ a.apartment_number }} ({{ a.floor }} - {{ a.area_sqm|area }} m²)</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-medium">Mã hộ mới <span class="text-danger">*</span></label>
+                <input type="text" name="new_household_code" class="form-control form-control-sm" placeholder="VD: HK012A06">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-medium">Chủ hộ của hộ mới <span class="text-danger">*</span></label>
+                <select name="split_head_id" class="form-select form-select-sm">
+                  <option value="">-- Chọn Chủ hộ mới --</option>
+                  {% for m in non_heads %}
+                  <option value="{{ m.id }}">{{ m.full_name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small fw-medium">Lý do biến động <span class="text-danger">*</span></label>
+            <input type="text" name="reason" class="form-control form-control-sm" placeholder="Nhập lý do biến động..." required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-sm">Xác nhận ghi nhận</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endfor %}
+
+<!-- Modal Nhật ký biến động hộ -->
+<div class="modal fade" id="modalHistory" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Nhật ký lịch sử biến động hộ gia đình</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body p-0">
+        {% if histories %}
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0 small">
+            <thead>
+              <tr>
+                <th class="text-col ps-3">Mã biến động</th>
+                <th class="text-col">Mã hộ &amp; Căn hộ</th>
+                <th class="text-col">Loại biến động</th>
+                <th class="center-col">Ngày biến động</th>
+                <th class="text-col">Nội dung chi tiết</th>
+                <th class="text-col pe-3">Người ghi nhận</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for h in histories %}
+              {% set hh_obj = hh_lookup.get(h.household_id) %}
+              <tr>
+                <td class="text-col ps-3"><code>{{ h.change_code }}</code></td>
+                <td class="text-col">{{ hh_obj.household_code if hh_obj else '' }} – {{ hh_obj.apartment.apartment_number if hh_obj else '' }}</td>
+                <td class="text-col">{{ h.change_type|status_label }}</td>
+                <td class="center-col">{{ h.change_date|date_vn }}</td>
+                <td class="text-col">{{ h.details or h.reason }}</td>
+                <td class="text-col pe-3">{{ user_lookup.get(h.recorded_by, 'Ban quản trị') }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+          {{ render_empty_state("Chưa có lịch sử biến động hộ", "", icon="bi-clock-history") }}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function prefillVacantApt(num, floor, area) {
+  document.getElementById("c-apt-num").value = num;
+  document.getElementById("c-apt-floor").value = floor;
+  document.getElementById("c-apt-area").value = String(area).replace(".", ",");
+  document.getElementById("c-hh-code").value = "HK0" + num;
+}
+function toggleHhChangeFields(hhId, val) {
+  document.getElementById("hh-moveout-" + hhId).classList.toggle("d-none", val !== "MOVE_OUT");
+  document.getElementById("hh-changehead-" + hhId).classList.toggle("d-none", val !== "CHANGE_HEAD");
+  document.getElementById("hh-split-" + hhId).classList.toggle("d-none", val !== "SPLIT");
+}
+</script>
+{% endblock %}
