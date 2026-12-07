@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_empty_state %}
+
+{% block title %}Thống kê đóng góp quỹ{% endblock %}
+{% block page_title %}Thống kê các khoản đóng góp tự nguyện{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Thống kê báo cáo</li>
+    <li class="breadcrumb-item active" aria-current="page">Thống kê đóng góp quỹ</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 no-print">
+  <div>
+    <h2 class="h5 fw-bold mb-1">Báo cáo Thống kê Quỹ Đóng góp Tự nguyện &amp; Ma trận Hộ – Quỹ</h2>
+    <p class="text-muted small mb-0">Phục vụ công khai minh bạch và bàn giao Tổ dân phố / Chính quyền địa phương</p>
+  </div>
+  {% if stats and stats.matrix_rows %}
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('reports.export_voluntary_stats', from_date=from_date, to_date=to_date, campaign_ids=selected_ids) }}" class="btn btn-success btn-sm">
+      <i class="bi bi-file-earmark-excel me-1"></i>Xuất Excel Ma trận (.xlsx)
+    </a>
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="BlueMoon.printReport()">
+      <i class="bi bi-printer me-1"></i>In / Lưu PDF công khai
+    </button>
+  </div>
+  {% endif %}
+</div>
+
+<form method="get" action="{{ url_for('reports.voluntary_stats') }}" class="card bm-card mb-3 no-print" data-no-loading>
+  <div class="card-body">
+    <div class="mb-2">
+      <label class="form-label small fw-medium d-block mb-1">Chọn khoản đóng góp cần thống kê (bỏ chọn hết = tất cả các quỹ)</label>
+      <div class="d-flex flex-wrap gap-3 p-2 border rounded bg-light small">
+        {% for c in all_campaigns %}
+        <div class="form-check mb-0">
+          <input class="form-check-input" type="checkbox" name="campaign_ids" value="{{ c.id }}" id="vc{{ c.id }}"
+                 {% if not selected_ids or c.id in selected_ids %}checked{% endif %}>
+          <label class="form-check-label fw-medium" for="vc{{ c.id }}">{{ c.name }}</label>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Từ ngày</label>
+        <input type="date" name="from_date" value="{{ from_date }}" class="form-control form-control-sm">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Đến ngày</label>
+        <input type="date" name="to_date" value="{{ to_date }}" class="form-control form-control-sm">
+      </div>
+      <div class="col-12 col-md-auto ms-md-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Thống kê &amp; Lập ma trận</button>
+        <a href="{{ url_for('reports.voluntary_stats') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+{% if error_msg %}
+<div class="alert alert-danger small">{{ error_msg }}</div>
+{% elif not stats or not stats.matrix_rows %}
+<div class="card bm-card">
+  {{ render_empty_state("Chưa có dữ liệu đóng góp phù hợp", "Chỉ tổng hợp các giao dịch đóng góp tự nguyện ở trạng thái Đã xác nhận.", icon="bi-pie-chart") }}
+</div>
+{% else %}
+<div class="alert alert-success border-0 bg-success-subtle text-success-emphasis small mb-3">
+  Tổng số tiền đóng góp đã xác nhận của các quỹ được chọn: <strong class="fs-6">{{ stats.grand_total|vnd }} VNĐ</strong>
+  (Tính trên tổng số {{ stats.active_hh_count }} hộ gia đình đang cư trú; hộ không tham gia không phát sinh công nợ).
+</div>
+
+<!-- Bảng 1: Tổng hợp theo từng khoản đóng góp -->
+<div class="card bm-card mb-4">
+  <div class="card-header bg-white border-bottom py-3">
+    <h3 class="h6 fw-bold mb-0">1. Bảng tổng hợp kết quả vận động theo từng quỹ</h3>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="text-col ps-3">Khoản đóng góp</th>
+            <th class="num-col">Số hộ tham gia</th>
+            <th class="num-col">Tổng số tiền (VNĐ)</th>
+            <th class="num-col">Tỷ lệ hộ tham gia (%)</th>
+            <th class="num-col pe-3">Bình quân mỗi hộ (VNĐ)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in stats.summary_rows %}
+          <tr>
+            <td class="text-col ps-3 fw-semibold">{{ r.campaign.name }}</td>
+            <td class="num-col">{{ r.participant_count }}</td>
+            <td class="num-col text-success fw-bold">{{ r.total_amount|vnd }}</td>
+            <td class="num-col">{{ r.participation_rate|pct }}</td>
+            <td class="num-col pe-3">{{ r.average_amount|vnd }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Bảng 2: Ma trận Hộ gia đình – Quỹ đóng góp -->
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3">
+    <h3 class="h6 fw-bold mb-0">2. Bảng ma trận Hộ gia đình – Quỹ đóng góp công khai</h3>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-bordered table-hover align-middle mb-0 small">
+        <thead class="table-light">
+          <tr>
+            <th class="text-col ps-3">Số căn hộ</th>
+            <th class="text-col">Chủ hộ</th>
+            {% for c in stats.campaigns %}
+            <th class="num-col">{{ c.name }} (VNĐ)</th>
+            {% endfor %}
+            <th class="num-col pe-3">Tổng theo hộ (VNĐ)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in stats.matrix_rows %}
+          <tr>
+            <td class="text-col ps-3 fw-semibold">{{ r.apartment_number }}</td>
+            <td class="text-col">{{ r.head_name }}</td>
+            {% for c in stats.campaigns %}
+            {% set val = r.by_fund.get(c.id) %}
+            <td class="num-col">{{ val|vnd if val else '' }}</td>
+            {% endfor %}
+            <td class="num-col pe-3 fw-bold">{{ r.row_total|vnd }}</td>
+          </tr>
+          {% endfor %}
+          <tr class="table-light fw-bold">
+            <td class="text-col ps-3" colspan="2">TỔNG THEO KHOẢN (VNĐ)</td>
+            {% for c in stats.campaigns %}
+            <td class="num-col">{{ stats.col_totals.get(c.id, 0)|vnd }}</td>
+            {% endfor %}
+            <td class="num-col pe-3 text-success">{{ stats.grand_total|vnd }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
