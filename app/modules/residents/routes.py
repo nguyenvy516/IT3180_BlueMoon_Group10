@@ -15,6 +15,7 @@ from flask import (
     url_for,
 )
 from sqlalchemy import func
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
 from app.decorators import bqt_required, resident_required
@@ -55,6 +56,7 @@ from app.models import (
     TemporaryResidence,
     User,
     db,
+    sync_expired_temporary_records,
     utc_now,
 )
 from app.utils import (
@@ -109,6 +111,7 @@ def _household_unpaid_debt(household_id: int) -> int:
 @bqt_required
 def households():
     """Danh sách hộ gia đình & căn hộ kèm tìm kiếm, lọc trạng thái và lịch sử biến động hộ."""
+    sync_expired_temporary_records()
     q = (request.args.get("q") or "").strip().lower()
     status_filter = (request.args.get("status") or "").strip()
 
@@ -628,6 +631,7 @@ def record_household_change(household_id: int):
 @bqt_required
 def members():
     """Quản lý thông tin nhân khẩu trong hộ & lịch sử biến động nhân khẩu."""
+    sync_expired_temporary_records()
     selected_hh_id = request.args.get("household_id", type=int)
     q = (request.args.get("q") or "").strip().lower()
 
@@ -808,12 +812,10 @@ def update_member(resident_id: int):
     errs = []
     if len(full_name) < 2 or len(full_name) > 100:
         errs.append("Họ và tên phải từ 2–100 ký tự.")
-    if dob and dob > date.today():
-        errs.append("Ngày sinh không được lớn hơn ngày hiện tại.")
-    if res.residence_status != RESIDENCE_TEMPORARY_RESIDENCE and not dob:
-        errs.append("Vui lòng nhập Ngày sinh.")
-    if gender and gender not in (GENDER_MALE, GENDER_FEMALE):
-        errs.append("Giới tính không hợp lệ.")
+    if not dob or dob > date.today():
+        errs.append("Ngày sinh không hợp lệ hoặc lớn hơn ngày hiện tại.")
+    if gender not in (GENDER_MALE, GENDER_FEMALE):
+        errs.append("Vui lòng chọn Giới tính hợp lệ.")
 
     if res.is_head and relation.lower() != "chủ hộ":
         errs.append("Không thể thay đổi vai trò của Chủ hộ tại đây; hãy sử dụng Đổi chủ hộ.")
@@ -879,7 +881,12 @@ def update_member(resident_id: int):
         email=email if email else None,
         full_name=full_name,
     )
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("Không thể cập nhật thông tin nhân khẩu do lỗi dữ liệu. Vui lòng thử lại.", "danger")
+        return redirect(url_for("residents.members", household_id=res.household_id))
     flash(f"Đã cập nhật thông tin nhân khẩu {res.full_name}.", "success")
     return redirect(url_for("residents.members", household_id=res.household_id))
 
@@ -966,6 +973,7 @@ def record_member_change(resident_id: int):
 @bqt_required
 def temporary():
     """Danh sách hồ sơ tạm trú & tạm vắng có thời hạn."""
+    sync_expired_temporary_records()
     rtype = (request.args.get("record_type") or "").strip()
     status = (request.args.get("status") or "").strip()
 
@@ -1013,6 +1021,7 @@ def temporary():
 @bqt_required
 def create_temporary():
     """Khai báo hồ sơ Tạm trú hoặc Tạm vắng."""
+    sync_expired_temporary_records()
     record_type = (request.form.get("record_type") or "").strip()
     start_date = parse_date_vn(request.form.get("start_date") or "")
     end_date = parse_date_vn(request.form.get("end_date") or "")
@@ -1025,6 +1034,9 @@ def create_temporary():
     if not start_date or not end_date or end_date < start_date:
         flash("Khoảng thời gian hiệu lực không hợp lệ (Ngày kết thúc phải ≥ Ngày bắt đầu).", "danger")
         return redirect(url_for("residents.temporary"))
+    if end_date < date.today():
+        flash("Ngày kết thúc không được nhỏ hơn ngày hiện tại.", "danger")
+        return redirect(url_for("residents.temporary"))
     if len(addr_dest) < 3 or len(addr_dest) > 255:
         flash("Vui lòng nhập Địa chỉ thường trú / Nơi đến (3–255 ký tự).", "danger")
         return redirect(url_for("residents.temporary"))
@@ -1034,59 +1046,110 @@ def create_temporary():
     if record_type == TEMP_TYPE_RESIDENCE:
         hh_id = request.form.get("household_id", type=int)
         full_name = " ".join((request.form.get("full_name") or "").strip().split())
+        dob = parse_date_vn(request.form.get("date_of_birth") or "")
+        gender = (request.form.get("gender") or "").strip()
         cccd = (request.form.get("cccd") or "").strip()
 
         hh = db.session.get(Household, hh_id) if hh_id else None
         if not hh or hh.status != HOUSEHOLD_ACTIVE:
             flash("Vui lòng chọn căn hộ đang có hộ cư trú.", "danger")
             return redirect(url_for("residents.temporary"))
-        if len(full_name) < 2:
-            flash("Vui lòng nhập Họ và tên người tạm trú.", "danger")
+        if len(full_name) < 2 or len(full_name) > 100:
+            flash("Họ và tên người tạm trú phải từ 2–100 ký tự.", "danger")
             return redirect(url_for("residents.temporary"))
-        ok_c, msg_c = validate_cccd(cccd)
-        if not ok_c:
-            flash(msg_c, "danger")
+        if not dob or dob > date.today():
+            flash("Ngày sinh không hợp lệ hoặc lớn hơn ngày hiện tại.", "danger")
             return redirect(url_for("residents.temporary"))
-
-        dup = Resident.query.filter(
-            Resident.cccd == cccd,
-            Resident.residence_status.in_(ACTIVE_RESIDENCE_STATUSES),
-        ).first()
-        if dup:
-            flash("Công dân có Số CCCD này hiện đã có trong danh sách đang cư trú tại tòa nhà.", "danger")
+        if gender not in (GENDER_MALE, GENDER_FEMALE):
+            flash("Vui lòng chọn Giới tính hợp lệ.", "danger")
             return redirect(url_for("residents.temporary"))
 
-        guest = Resident(
-            household_id=hh.id,
-            full_name=full_name,
-            date_of_birth=None,
-            gender=None,
-            cccd=cccd,
-            relationship_to_head="Khách tạm trú",
-            is_head=False,
-            hometown=addr_dest,
-            residence_status=RESIDENCE_TEMPORARY_RESIDENCE,
-            created_by=g.current_user.id,
-        )
-        db.session.add(guest)
-        db.session.flush()
+        age = _calc_age(dob) or 0
+        if age >= 14:
+            ok_c, msg_c = validate_cccd(cccd)
+            if not ok_c:
+                flash(msg_c, "danger")
+                return redirect(url_for("residents.temporary"))
+        elif cccd:
+            ok_c, msg_c = validate_cccd(cccd)
+            if not ok_c:
+                flash(msg_c, "danger")
+                return redirect(url_for("residents.temporary"))
 
-        rec_code = generate_sequence_code("TT", TemporaryResidence, "record_code", sep="_", digits=3, dt=ref_dt)
-        db.session.add(
-            TemporaryResidence(
-                record_code=rec_code,
-                record_type=TEMP_TYPE_RESIDENCE,
-                household_id=hh.id,
-                resident_id=guest.id,
-                permanent_address_or_destination=addr_dest,
-                start_date=start_date,
-                end_date=end_date,
-                reason=reason or None,
-                status=TEMP_STATUS_ACTIVE,
-                recorded_by=g.current_user.id,
+        guest = None
+        if cccd:
+            dup = Resident.query.filter(
+                Resident.cccd == cccd,
+                Resident.residence_status.in_(ACTIVE_RESIDENCE_STATUSES),
+            ).first()
+            if dup:
+                flash("Công dân có Số CCCD này hiện đã có trong danh sách đang cư trú tại tòa nhà.", "danger")
+                return redirect(url_for("residents.temporary"))
+
+            # Tái sử dụng resident_id cũ nếu từng là khách tạm trú đã kết thúc (tránh nhân bản dòng & giữ nguyên lịch sử)
+            old_guest = (
+                Resident.query.join(
+                    TemporaryResidence, TemporaryResidence.resident_id == Resident.id
+                )
+                .filter(
+                    Resident.cccd == cccd,
+                    Resident.residence_status == RESIDENCE_MOVED_OUT,
+                    Resident.is_head.is_(False),
+                    TemporaryResidence.record_type == TEMP_TYPE_RESIDENCE,
+                )
+                .order_by(Resident.id.desc())
+                .first()
             )
-        )
-        db.session.commit()
+            if old_guest is not None:
+                old_guest.household_id = hh.id
+                old_guest.full_name = full_name
+                old_guest.date_of_birth = dob
+                old_guest.gender = gender
+                old_guest.relationship_to_head = "Khách tạm trú"
+                old_guest.is_head = False
+                old_guest.hometown = addr_dest
+                old_guest.residence_status = RESIDENCE_TEMPORARY_RESIDENCE
+                old_guest.updated_by = g.current_user.id
+                guest = old_guest
+
+        if guest is None:
+            guest = Resident(
+                household_id=hh.id,
+                full_name=full_name,
+                date_of_birth=dob,
+                gender=gender,
+                cccd=cccd or None,
+                relationship_to_head="Khách tạm trú",
+                is_head=False,
+                hometown=addr_dest,
+                residence_status=RESIDENCE_TEMPORARY_RESIDENCE,
+                created_by=g.current_user.id,
+            )
+            db.session.add(guest)
+
+        try:
+            db.session.flush()
+            rec_code = generate_sequence_code("TT", TemporaryResidence, "record_code", sep="_", digits=3, dt=ref_dt)
+            db.session.add(
+                TemporaryResidence(
+                    record_code=rec_code,
+                    record_type=TEMP_TYPE_RESIDENCE,
+                    household_id=hh.id,
+                    resident_id=guest.id,
+                    permanent_address_or_destination=addr_dest,
+                    start_date=start_date,
+                    end_date=end_date,
+                    reason=reason or None,
+                    status=TEMP_STATUS_ACTIVE,
+                    recorded_by=g.current_user.id,
+                )
+            )
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            flash("Không thể lưu hồ sơ tạm trú do lỗi dữ liệu hoặc thao tác trùng lặp. Vui lòng thử lại.", "danger")
+            return redirect(url_for("residents.temporary"))
+
         flash(f"Đã khai báo tạm trú ({rec_code}) thành công.", "success")
         return redirect(url_for("residents.temporary"))
 
@@ -1100,22 +1163,28 @@ def create_temporary():
     res.residence_status = RESIDENCE_TEMPORARY_ABSENCE
     res.updated_by = g.current_user.id
 
-    rec_code = generate_sequence_code("TV", TemporaryResidence, "record_code", sep="_", digits=3, dt=ref_dt)
-    db.session.add(
-        TemporaryResidence(
-            record_code=rec_code,
-            record_type=TEMP_TYPE_ABSENCE,
-            household_id=res.household_id,
-            resident_id=res.id,
-            permanent_address_or_destination=addr_dest,
-            start_date=start_date,
-            end_date=end_date,
-            reason=reason or None,
-            status=TEMP_STATUS_ACTIVE,
-            recorded_by=g.current_user.id,
+    try:
+        rec_code = generate_sequence_code("TV", TemporaryResidence, "record_code", sep="_", digits=3, dt=ref_dt)
+        db.session.add(
+            TemporaryResidence(
+                record_code=rec_code,
+                record_type=TEMP_TYPE_ABSENCE,
+                household_id=res.household_id,
+                resident_id=res.id,
+                permanent_address_or_destination=addr_dest,
+                start_date=start_date,
+                end_date=end_date,
+                reason=reason or None,
+                status=TEMP_STATUS_ACTIVE,
+                recorded_by=g.current_user.id,
+            )
         )
-    )
-    db.session.commit()
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("Không thể lưu hồ sơ tạm vắng do lỗi dữ liệu hoặc thao tác trùng lặp. Vui lòng thử lại.", "danger")
+        return redirect(url_for("residents.temporary"))
+
     flash(f"Đã khai báo tạm vắng ({rec_code}) cho {res.full_name} thành công.", "success")
     return redirect(url_for("residents.temporary"))
 
@@ -1124,18 +1193,25 @@ def create_temporary():
 @bqt_required
 def extend_temporary(record_id: int):
     """Gia hạn thời gian tạm trú / tạm vắng."""
+    sync_expired_temporary_records()
     rec = db.get_or_404(TemporaryResidence, record_id)
     if rec.status != TEMP_STATUS_ACTIVE:
         flash("Hồ sơ đã kết thúc, không thể gia hạn.", "warning")
         return redirect(url_for("residents.temporary"))
 
     new_end = parse_date_vn(request.form.get("end_date") or "")
-    if not new_end or new_end < rec.end_date or new_end < rec.start_date:
-        flash("Ngày kết thúc mới phải lớn hơn hoặc bằng ngày hết hạn hiện tại.", "danger")
+    if not new_end or new_end <= rec.end_date or new_end < date.today():
+        flash("Ngày kết thúc mới phải lớn hơn ngày hết hạn hiện tại và không nhỏ hơn ngày hôm nay.", "danger")
         return redirect(url_for("residents.temporary"))
 
     rec.end_date = new_end
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("Không thể gia hạn hồ sơ do lỗi dữ liệu. Vui lòng thử lại.", "danger")
+        return redirect(url_for("residents.temporary"))
+
     flash(f"Đã gia hạn hồ sơ {rec.record_code} đến ngày {format_date_vn(new_end)}.", "success")
     return redirect(url_for("residents.temporary"))
 
@@ -1144,13 +1220,20 @@ def extend_temporary(record_id: int):
 @bqt_required
 def end_temporary(record_id: int):
     """Xác nhận kết thúc hồ sơ tạm trú / tạm vắng."""
+    sync_expired_temporary_records()
     rec = db.get_or_404(TemporaryResidence, record_id)
     if rec.status != TEMP_STATUS_ACTIVE:
         flash("Hồ sơ này đã được kết thúc trước đó.", "info")
         return redirect(url_for("residents.temporary"))
 
-    rec.end_record()
-    db.session.commit()
+    rec.end_record(actor_id=g.current_user.id)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("Không thể kết thúc hồ sơ do lỗi dữ liệu. Vui lòng thử lại.", "danger")
+        return redirect(url_for("residents.temporary"))
+
     flash(f"Đã xác nhận kết thúc hồ sơ {rec.record_code}.", "success")
     return redirect(url_for("residents.temporary"))
 
@@ -1161,6 +1244,7 @@ def end_temporary(record_id: int):
 
 
 def _filter_search_data(args):
+    sync_expired_temporary_records()
     mode = (args.get("mode") or "resident").strip()
     q = (args.get("q") or "").strip().lower()
     floor_str = (args.get("floor") or "").strip()
@@ -1214,6 +1298,13 @@ def _filter_search_data(args):
                 hq = hq.filter(HouseholdHistory.change_date <= chg_to)
             changed_hh_ids = {h.household_id for h in hq.all()}
 
+            tq = TemporaryResidence.query
+            if chg_from:
+                tq = tq.filter(TemporaryResidence.start_date >= chg_from)
+            if chg_to:
+                tq = tq.filter(TemporaryResidence.start_date <= chg_to)
+            changed_hh_ids.update(t.household_id for t in tq.all())
+
         hhs = (
             Household.query.options(
                 selectinload(Household.apartment),
@@ -1231,8 +1322,30 @@ def _filter_search_data(args):
             if apt_num and hh.apartment.apartment_number.upper() != apt_num:
                 continue
             if res_status:
-                want = HOUSEHOLD_ACTIVE if res_status in (HOUSEHOLD_ACTIVE, RESIDENCE_PERMANENT) else HOUSEHOLD_MOVED_OUT
-                if hh.status != want:
+                if res_status in (HOUSEHOLD_ACTIVE, RESIDENCE_PERMANENT):
+                    if hh.status != HOUSEHOLD_ACTIVE:
+                        continue
+                elif res_status == HOUSEHOLD_MOVED_OUT:
+                    if hh.status != HOUSEHOLD_MOVED_OUT:
+                        continue
+                elif res_status == RESIDENCE_TEMPORARY_RESIDENCE:
+                    has_temp_res = hh.status == HOUSEHOLD_ACTIVE and any(
+                        tr.record_type == TEMP_TYPE_RESIDENCE and tr.is_effective_active
+                        for tr in hh.hosted_temp_records
+                    )
+                    if not has_temp_res:
+                        continue
+                elif res_status == RESIDENCE_TEMPORARY_ABSENCE:
+                    has_temp_abs = hh.status == HOUSEHOLD_ACTIVE and any(
+                        r.residence_status == RESIDENCE_TEMPORARY_ABSENCE
+                        for r in hh.residents
+                    )
+                    if not has_temp_abs:
+                        continue
+                elif res_status == RESIDENCE_DECEASED:
+                    if not any(r.residence_status == RESIDENCE_DECEASED for r in hh.residents):
+                        continue
+                else:
                     continue
             if changed_hh_ids is not None and hh.id not in changed_hh_ids:
                 continue
@@ -1253,6 +1366,13 @@ def _filter_search_data(args):
         if chg_to:
             rq = rq.filter(ResidentHistory.change_date <= chg_to)
         changed_res_ids = {r.resident_id for r in rq.all()}
+
+        tq = TemporaryResidence.query
+        if chg_from:
+            tq = tq.filter(TemporaryResidence.start_date >= chg_from)
+        if chg_to:
+            tq = tq.filter(TemporaryResidence.start_date <= chg_to)
+        changed_res_ids.update(t.resident_id for t in tq.all())
 
     res_list = (
         Resident.query.options(selectinload(Resident.household).selectinload(Household.apartment))
@@ -1364,6 +1484,7 @@ def export_excel():
 @resident_required
 def my_household():
     """Cư dân xem thông tin căn hộ (diện tích m²) và danh sách nhân khẩu của hộ mình (chỉ đọc)."""
+    sync_expired_temporary_records()
     household = (
         Household.query.options(
             selectinload(Household.apartment),

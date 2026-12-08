@@ -1,6 +1,6 @@
 """Bộ kiểm thử tích hợp toàn diện 5 phân hệ BlueMoon v1.0 & kiểm tra sạch nhãn UI."""
 
-from datetime import date
+from datetime import date, timedelta
 import os
 import re
 import sys
@@ -23,6 +23,15 @@ from app.models import (
     PAYMENT_PENDING,
     PAYMENT_VOLUNTARY,
     Payment,
+    RESIDENCE_MOVED_OUT,
+    RESIDENCE_PERMANENT,
+    RESIDENCE_TEMPORARY_ABSENCE,
+    RESIDENCE_TEMPORARY_RESIDENCE,
+    Resident,
+    TEMP_STATUS_ACTIVE,
+    TEMP_STATUS_ENDED,
+    TemporaryResidence,
+    User,
     db,
 )
 from database.seed import seed_all
@@ -317,6 +326,174 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
         ex2 = self.client.get("/reports/voluntary-stats/export")
         self.assertEqual(ex2.status_code, 200)
         self.assertTrue(ex2.data.startswith(b"PK"))
+
+    def test_04_temporary_records_lifecycle_and_search(self):
+        """Kiểm thử toàn diện UC09 (tạo, gia hạn, kết thúc, tái sử dụng, tự hết hạn), UC07 & UC10."""
+        self._login("bqt_admin")
+        today = date.today()
+        tomorrow = today + timedelta(days=1)
+        next_week = today + timedelta(days=7)
+        yesterday = today - timedelta(days=1)
+
+        with self.app.app_context():
+            hh_12a05 = Household.query.filter_by(household_code="HK012A05").first()
+            hh_12a05_id = hh_12a05.id
+            bqt_user = User.query.filter_by(username="bqt_admin").first()
+            bqt_id = bqt_user.id
+            nam = Resident.query.filter_by(cccd="001095008812").first()
+            self.assertIsNotNone(nam)
+            self.assertIsNotNone(nam.date_of_birth)
+            self.assertEqual(nam.gender, "MALE")
+            nam_id = nam.id
+            nam_rec_id = (
+                TemporaryResidence.query.filter_by(
+                    resident_id=nam_id, status=TEMP_STATUS_ACTIVE
+                )
+                .first()
+                .id
+            )
+
+        # 1. Chặn tạo hồ sơ với ngày kết thúc trong quá khứ
+        token = self._get_csrf("/residents/temporary")
+        bad_past = self.client.post(
+            "/residents/temporary/create",
+            data={
+                "csrf_token": token,
+                "record_type": "TEMPORARY_RESIDENCE",
+                "household_id": str(hh_12a05_id),
+                "full_name": "Khách Quá Hạn",
+                "date_of_birth": "1992-01-01",
+                "gender": "MALE",
+                "cccd": "001092009999",
+                "start_date": (today - timedelta(days=5)).isoformat(),
+                "end_date": yesterday.isoformat(),
+                "permanent_address_or_destination": "Nam Định",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("không được nhỏ hơn ngày hiện tại", bad_past.get_data(as_text=True))
+
+        # 2. Đăng ký tạm trú cho trẻ < 14 tuổi không cần CCCD
+        token = self._get_csrf("/residents/temporary")
+        child_res = self.client.post(
+            "/residents/temporary/create",
+            data={
+                "csrf_token": token,
+                "record_type": "TEMPORARY_RESIDENCE",
+                "household_id": str(hh_12a05_id),
+                "full_name": "Bé Minh Anh",
+                "date_of_birth": (today - timedelta(days=365 * 5)).isoformat(),
+                "gender": "FEMALE",
+                "cccd": "",
+                "start_date": today.isoformat(),
+                "end_date": next_week.isoformat(),
+                "permanent_address_or_destination": "Hải Phòng",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Đã khai báo tạm trú", child_res.get_data(as_text=True))
+
+        # 3. UC10: Lọc chế độ Hộ gia đình theo TEMPORARY_RESIDENCE trả về hộ ACTIVE (không phải MOVED_OUT)
+        search_hh = self.client.get("/residents/search?mode=household&residence_status=TEMPORARY_RESIDENCE")
+        search_hh_html = search_hh.get_data(as_text=True)
+        self.assertIn("HK012A05", search_hh_html)
+        self.assertNotIn("HK00802", search_hh_html)
+
+        # 4. UC10: Lọc biến động trong ngày hôm nay phải thấy Bé Minh Anh vừa tạo ở UC09
+        search_chg = self.client.get(
+            f"/residents/search?mode=resident&change_from={today.isoformat()}&change_to={today.isoformat()}"
+        )
+        self.assertIn("Bé Minh Anh", search_chg.get_data(as_text=True))
+
+        # 5. UC07: Không cho phép xóa trắng CCCD của khách tạm trú >= 14 tuổi (Lê Hoàng Nam)
+        token = self._get_csrf("/residents/members")
+        upd_bad = self.client.post(
+            f"/residents/members/{nam_id}/update",
+            data={
+                "csrf_token": token,
+                "full_name": "Lê Hoàng Nam",
+                "date_of_birth": "1995-05-12",
+                "gender": "MALE",
+                "cccd": "",
+                "relationship_to_head": "Khách tạm trú",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("bắt buộc có Số CCCD", upd_bad.get_data(as_text=True))
+
+        # 6. UC09: Gia hạn hồ sơ (chặn ngày <= cũ, chấp nhận ngày > cũ)
+        token = self._get_csrf("/residents/temporary")
+        ext_bad = self.client.post(
+            f"/residents/temporary/{nam_rec_id}/extend",
+            data={"csrf_token": token, "end_date": today.isoformat()},
+            follow_redirects=True,
+        )
+        self.assertIn("phải lớn hơn ngày hết hạn hiện tại", ext_bad.get_data(as_text=True))
+
+        token = self._get_csrf("/residents/temporary")
+        ext_ok = self.client.post(
+            f"/residents/temporary/{nam_rec_id}/extend",
+            data={"csrf_token": token, "end_date": (today + timedelta(days=400)).isoformat()},
+            follow_redirects=True,
+        )
+        self.assertIn("Đã gia hạn hồ sơ", ext_ok.get_data(as_text=True))
+
+        # 7. UC09: Kết thúc hồ sơ Lê Hoàng Nam -> cập nhật updated_by & MOVED_OUT; đăng ký lại -> tái sử dụng resident_id
+        token = self._get_csrf("/residents/temporary")
+        end_ok = self.client.post(
+            f"/residents/temporary/{nam_rec_id}/end",
+            data={"csrf_token": token},
+            follow_redirects=True,
+        )
+        self.assertIn("Đã xác nhận kết thúc hồ sơ", end_ok.get_data(as_text=True))
+        with self.app.app_context():
+            nam_after = db.session.get(Resident, nam_id)
+            self.assertEqual(nam_after.residence_status, RESIDENCE_MOVED_OUT)
+            self.assertEqual(nam_after.updated_by, bqt_id)
+
+        token = self._get_csrf("/residents/temporary")
+        re_reg = self.client.post(
+            "/residents/temporary/create",
+            data={
+                "csrf_token": token,
+                "record_type": "TEMPORARY_RESIDENCE",
+                "household_id": str(hh_12a05_id),
+                "full_name": "Lê Hoàng Nam",
+                "date_of_birth": "1995-05-12",
+                "gender": "MALE",
+                "cccd": "001095008812",
+                "start_date": today.isoformat(),
+                "end_date": tomorrow.isoformat(),
+                "permanent_address_or_destination": "Hà Đông, Hà Nội",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Đã khai báo tạm trú", re_reg.get_data(as_text=True))
+        with self.app.app_context():
+            nam_rows = Resident.query.filter_by(cccd="001095008812").all()
+            self.assertEqual(len(nam_rows), 1, "Không được nhân bản dòng Resident khi tái đăng ký tạm trú")
+            self.assertEqual(nam_rows[0].id, nam_id)
+            self.assertEqual(nam_rows[0].residence_status, RESIDENCE_TEMPORARY_RESIDENCE)
+
+        # 8. Lazy-sync: giả lập hồ sơ quá hạn (end_date < hôm nay) -> tự động chuyển ENDED & đồng bộ residence_status
+        with self.app.app_context():
+            active_nam_rec = TemporaryResidence.query.filter_by(
+                resident_id=nam_id, status=TEMP_STATUS_ACTIVE
+            ).first()
+            active_nam_rec.start_date = today - timedelta(days=10)
+            active_nam_rec.end_date = yesterday
+            db.session.commit()
+
+        # Mở Dashboard BQT sẽ tự động lazy-sync
+        dash = self.client.get("/dashboard")
+        self.assertEqual(dash.status_code, 200)
+        with self.app.app_context():
+            nam_synced = db.session.get(Resident, nam_id)
+            self.assertEqual(nam_synced.residence_status, RESIDENCE_MOVED_OUT)
+            still_active = TemporaryResidence.query.filter_by(
+                resident_id=nam_id, status=TEMP_STATUS_ACTIVE
+            ).count()
+            self.assertEqual(still_active, 0)
 
 
 if __name__ == "__main__":

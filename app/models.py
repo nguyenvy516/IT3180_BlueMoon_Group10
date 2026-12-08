@@ -13,7 +13,9 @@ from decimal import Decimal
 import bcrypt
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import CheckConstraint, Index, and_, case, event, func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import selectinload
 
 db = SQLAlchemy()
 
@@ -537,7 +539,7 @@ class Household(db.Model):
                         and tr.is_effective_active
                         for tr in r.temporary_records
                     )
-                    if not has_eff and r.temporary_records:
+                    if not has_eff:
                         continue
                 seen_ids.add(r.id)
                 members.append(r)
@@ -575,9 +577,9 @@ class Resident(db.Model):
         index=True,
     )
     full_name = db.Column(db.String(100), nullable=False, index=True)
-    # Cho phép NULL đối với bản ghi khách Tạm trú (TEMPORARY_RESIDENCE)
-    date_of_birth = db.Column(db.Date, nullable=True)
-    gender = db.Column(db.String(10), nullable=True)
+    # Mọi nhân khẩu (thường trú lẫn tạm trú) đều bắt buộc có ngày sinh và giới tính
+    date_of_birth = db.Column(db.Date, nullable=False)
+    gender = db.Column(db.String(10), nullable=False)
     # Trẻ dưới 14 tuổi chưa cấp CCCD có thể để NULL và bổ sung sau (UC07)
     cccd = db.Column(db.String(12), nullable=True, index=True)
     relationship_to_head = db.Column(db.String(50), nullable=False)
@@ -634,7 +636,7 @@ class Resident(db.Model):
     __table_args__ = (
         db.UniqueConstraint("id", "household_id", name="uq_residents_id_household"),
         CheckConstraint(
-            f"gender IS NULL OR gender IN ('{GENDER_MALE}', '{GENDER_FEMALE}')",
+            f"gender IN ('{GENDER_MALE}', '{GENDER_FEMALE}')",
             name="ck_residents_gender",
         ),
         CheckConstraint(
@@ -823,7 +825,7 @@ class TemporaryResidence(db.Model):
     def is_effective_active(cls):
         return and_(cls.status == TEMP_STATUS_ACTIVE, cls.end_date >= date.today())
 
-    def end_record(self) -> None:
+    def end_record(self, actor_id: int | None = None) -> None:
         """Kết thúc nguyên tử hồ sơ tạm trú/tạm vắng và đồng bộ trạng thái nhân khẩu (UC09)."""
         self.status = TEMP_STATUS_ENDED
         if self.resident is None:
@@ -833,6 +835,8 @@ class TemporaryResidence(db.Model):
             and self.resident.residence_status == RESIDENCE_TEMPORARY_ABSENCE
         ):
             self.resident.residence_status = RESIDENCE_PERMANENT
+            if actor_id is not None:
+                self.resident.updated_by = actor_id
         elif (
             self.record_type == TEMP_TYPE_RESIDENCE
             and self.resident.residence_status == RESIDENCE_TEMPORARY_RESIDENCE
@@ -840,11 +844,47 @@ class TemporaryResidence(db.Model):
             other_active = any(
                 tr.id != self.id
                 and tr.record_type == TEMP_TYPE_RESIDENCE
-                and tr.status == TEMP_STATUS_ACTIVE
+                and tr.is_effective_active
                 for tr in self.resident.temporary_records
             )
             if not other_active:
                 self.resident.residence_status = RESIDENCE_MOVED_OUT
+                if actor_id is not None:
+                    self.resident.updated_by = actor_id
+
+
+def sync_expired_temporary_records() -> int:
+    """Tự động đồng bộ (lazy-sync) các hồ sơ tạm trú/tạm vắng đã quá hạn (end_date < hôm nay).
+
+    Chuyển trạng thái hồ sơ sang ENDED và cập nhật lại residents.residence_status
+    (PERMANENT cho tạm vắng, MOVED_OUT cho tạm trú nếu không còn phiếu hiệu lực khác).
+    Không ghi đè updated_by để bảo toàn lịch sử người thao tác thủ công cuối cùng.
+    """
+    today = date.today()
+    expired_records = (
+        TemporaryResidence.query.options(
+            selectinload(TemporaryResidence.resident).selectinload(
+                Resident.temporary_records
+            )
+        )
+        .filter(
+            TemporaryResidence.status == TEMP_STATUS_ACTIVE,
+            TemporaryResidence.end_date < today,
+        )
+        .all()
+    )
+    if not expired_records:
+        return 0
+
+    for rec in expired_records:
+        rec.end_record(actor_id=None)
+
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return 0
+    return len(expired_records)
 
 
 class FeeType(db.Model):

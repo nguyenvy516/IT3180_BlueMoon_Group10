@@ -89,7 +89,7 @@ Truy cập trình duyệt tại:
 4. **Quy tắc CSDL, Chuẩn hóa & Helper nghiệp vụ (`app/models.py`, `app/utils.py`):**
    - Tuyệt đối không xóa vật lý hồ sơ cư dân, hộ khẩu, danh mục đã phát sinh thu phí và giao dịch tài chính (xóa mềm qua `status` và khóa ngoại `RESTRICT`).
    - Toàn bộ enum lưu mã tiếng Anh viết hoa; nhãn tiếng Việt tập trung trong `STATUS_LABELS`.
-   - Với khách `TEMPORARY_RESIDENCE`: cho phép `date_of_birth` và `gender` là `NULL`, và **không** được phép đăng ký tài khoản cư dân (`UC02` chỉ chấp nhận `PERMANENT` hoặc `TEMPORARY_ABSENCE`).
+   - Mọi nhân khẩu (thường trú, tạm trú lẫn tạm vắng) đều bắt buộc có `date_of_birth` và `gender`; Số CCCD chỉ bắt buộc với người từ đủ 14 tuổi trở lên (trẻ dưới 14 tuổi được phép để trống). Riêng khách `TEMPORARY_RESIDENCE` **không** được phép đăng ký tài khoản cư dân (`UC02` chỉ chấp nhận `PERMANENT` hoặc `TEMPORARY_ABSENCE`).
    - Bảng `invoices` và `apartments` đã loại bỏ cột suy diễn; khi truy xuất hoặc lọc trong `UC13`–`UC22`, dùng trực tiếp `@hybrid_property` trên `Invoice` (`total_amount`, `paid_amount`, `pending_amount`, `remaining_debt`, `available_debt`, `due_date`, `area_sqm_snapshot`, `status`) / `Apartment.status` hoặc truy vấn SQL `VIEW` `v_invoice_summary`.
    - Dùng các helper dùng chung chuẩn ACID: `create_mandatory_payment()` (`UC16`/`UC18`), `invoice.allocated_paid_by_fee_type()` (`UC21`), `FeeType.is_effective_open` (`UC12`/`UC17`/`UC19`), `TemporaryResidence.is_effective_active` & `temp_record.end_record()` (`UC09`), và `sync_contact_info()` (SSOT cho `UC03`/`UC05`/`UC07`).
    - Xem chi tiết ERD, SQL `VIEW`, 06 `TRIGGER` SQLite và toàn bộ ràng buộc tại [docs/database-erd.md](docs/database-erd.md).

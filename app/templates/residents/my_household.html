@@ -67,7 +67,7 @@
             <td class="text-col pe-3">
               {{ render_status_badge(m.residence_status) }}
               {% for tr in m.temporary_records %}
-                {% if tr.is_effective_active %}
+                {% if tr.household_id == household.id and tr.is_effective_active %}
                   <div class="text-muted" style="font-size: 0.75rem;">
                     Thời hạn: {{ tr.start_date|date_vn }} – {{ tr.end_date|date_vn }}
                   </div>

@@ -241,9 +241,9 @@ def seed_all(reset: bool = False) -> None:
         "HK012A05", "Nguyễn Minh Anh", date(2018, 4, 10), GENDER_FEMALE,
         None, "Con", occupation="Học sinh",
     )
-    # Khách Tạm trú tại 12A05: date_of_birth=None, gender=None
+    # Khách Tạm trú tại 12A05: có đầy đủ ngày sinh và giới tính
     r_tamtru_12a05 = add_resident(
-        "HK012A05", "Lê Hoàng Nam", None, None,
+        "HK012A05", "Lê Hoàng Nam", date(1995, 5, 12), GENDER_MALE,
         "001095008812", "Khách tạm trú", is_head=False,
         status=RESIDENCE_TEMPORARY_RESIDENCE, hometown="Hà Đông, Hà Nội", occupation="Kỹ sư",
     )

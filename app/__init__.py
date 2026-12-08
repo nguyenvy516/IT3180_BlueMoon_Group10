@@ -51,6 +51,7 @@ from app.models import (
     STATUS_LABELS,
     User,
     db,
+    sync_expired_temporary_records,
 )
 from app.utils import (
     api_error,
@@ -273,6 +274,7 @@ def _register_core_routes(app: Flask) -> None:
     @app.route("/dashboard", methods=["GET"])
     @login_required
     def dashboard():
+        sync_expired_temporary_records()
         user = g.current_user
         if user.role == ROLE_BQT:
             total_apartments = Apartment.query.filter_by(is_deleted=False).count()

@@ -26,6 +26,7 @@ from app.models import (
     Resident,
     User,
     db,
+    sync_expired_temporary_records,
     utc_now,
 )
 from app.utils import (
@@ -123,6 +124,7 @@ def register():
     }
 
     if request.method == "POST":
+        sync_expired_temporary_records()
         apartment_number = (request.form.get("apartment_number") or "").strip().upper()
         cccd = (request.form.get("cccd") or "").strip()
         phone = (request.form.get("phone") or "").strip()

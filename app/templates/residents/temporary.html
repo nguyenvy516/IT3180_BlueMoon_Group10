@@ -140,16 +140,28 @@
               <input type="text" name="full_name" class="form-control form-control-sm" required>
             </div>
             <div class="col-md-4">
-              <label class="form-label small fw-medium">Số CCCD (12 chữ số) <span class="text-danger">*</span></label>
-              <input type="text" name="cccd" maxlength="12" class="form-control form-control-sm" required>
+              <label class="form-label small fw-medium">Ngày sinh <span class="text-danger">*</span></label>
+              <input type="date" name="date_of_birth" max="{{ today_iso }}" class="form-control form-control-sm" required>
             </div>
             <div class="col-md-4">
+              <label class="form-label small fw-medium">Giới tính <span class="text-danger">*</span></label>
+              <select name="gender" class="form-select form-select-sm" required>
+                <option value="MALE">Nam</option>
+                <option value="FEMALE">Nữ</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Số CCCD (12 chữ số)</label>
+              <input type="text" name="cccd" maxlength="12" class="form-control form-control-sm" placeholder="Để trống nếu trẻ < 14 tuổi">
+              <div class="form-text" style="font-size: 0.72rem;">Bắt buộc 12 chữ số với người từ đủ 14 tuổi; trẻ dưới 14 tuổi có thể để trống.</div>
+            </div>
+            <div class="col-md-6">
               <label class="form-label small fw-medium">Ngày bắt đầu <span class="text-danger">*</span></label>
               <input type="date" name="start_date" value="{{ today_iso }}" class="form-control form-control-sm" required>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-6">
               <label class="form-label small fw-medium">Ngày kết thúc dự kiến <span class="text-danger">*</span></label>
-              <input type="date" name="end_date" class="form-control form-control-sm" required>
+              <input type="date" name="end_date" min="{{ today_iso }}" class="form-control form-control-sm" required>
             </div>
             <div class="col-12">
               <label class="form-label small fw-medium">Địa chỉ thường trú <span class="text-danger">*</span></label>
@@ -197,7 +209,7 @@
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-medium">Ngày dự kiến quay lại <span class="text-danger">*</span></label>
-              <input type="date" name="end_date" class="form-control form-control-sm" required>
+              <input type="date" name="end_date" min="{{ today_iso }}" class="form-control form-control-sm" required>
             </div>
             <div class="col-12">
               <label class="form-label small fw-medium">Nơi đến <span class="text-danger">*</span></label>
@@ -232,6 +244,7 @@
         <div class="modal-body">
           <label class="form-label small fw-medium">Ngày kết thúc / quay lại mới <span class="text-danger">*</span></label>
           <input type="date" name="end_date" value="{{ rec.end_date.isoformat() }}" min="{{ rec.end_date.isoformat() }}" class="form-control form-control-sm" required>
+          <div class="form-text" style="font-size: 0.74rem;">Ngày mới phải lớn hơn ngày hết hạn hiện tại ({{ rec.end_date|date_vn }}).</div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>

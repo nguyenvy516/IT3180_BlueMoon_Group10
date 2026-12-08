@@ -197,12 +197,12 @@
               <input type="text" name="full_name" value="{{ r.full_name }}" class="form-control form-control-sm" required>
             </div>
             <div class="col-md-3">
-              <label class="form-label small fw-medium">Ngày sinh</label>
-              <input type="date" name="date_of_birth" value="{{ r.date_of_birth.isoformat() if r.date_of_birth else '' }}" max="{{ today_iso }}" class="form-control form-control-sm">
+              <label class="form-label small fw-medium">Ngày sinh <span class="text-danger">*</span></label>
+              <input type="date" name="date_of_birth" value="{{ r.date_of_birth.isoformat() if r.date_of_birth else '' }}" max="{{ today_iso }}" class="form-control form-control-sm" required>
             </div>
             <div class="col-md-3">
-              <label class="form-label small fw-medium">Giới tính</label>
-              <select name="gender" class="form-select form-select-sm">
+              <label class="form-label small fw-medium">Giới tính <span class="text-danger">*</span></label>
+              <select name="gender" class="form-select form-select-sm" required>
                 <option value="MALE" {% if r.gender == 'MALE' %}selected{% endif %}>Nam</option>
                 <option value="FEMALE" {% if r.gender == 'FEMALE' %}selected{% endif %}>Nữ</option>
               </select>
