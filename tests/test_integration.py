@@ -762,6 +762,113 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
         self.assertIn("Số CCCD phải gồm đúng 12 chữ số.", bad_html)
         self.assertIn("Chủ hộ phải từ đủ 18 tuổi trở lên.", bad_html)
 
+    def test_07_other_fee_table_and_auto_notification(self):
+        """Kiểm thử bảng 3 Phí khác (VNĐ/hộ/tháng), tự động gửi thông báo riêng & nút thanh toán trực tiếp."""
+        from datetime import timedelta
+        from app.models import InvoiceItem, Notification
+        from app.utils import today_vn
+
+        self._login("bqt_admin")
+        today = today_vn()
+        end_d = (today + timedelta(days=20)).isoformat()
+
+        # 1. Tạo mới Phí khác (120.000 VNĐ/hộ/tháng, không nhân diện tích)
+        token = self._get_csrf("/fees/categories")
+        res_other = self.client.post(
+            "/fees/categories/create",
+            data={
+                "csrf_token": token,
+                "fee_group": "MANDATORY",
+                "mandatory_subtype": "OTHER",
+                "name": "Phí trông giữ xe máy tháng 12",
+                "unit_price": "120000",
+                "start_date": today.isoformat(),
+                "end_date": end_d,
+                "description": "Phí gửi xe cố định mỗi hộ gia đình",
+            },
+            follow_redirects=True,
+        )
+        cat_html = res_other.get_data(as_text=True)
+        self.assertEqual(res_other.status_code, 200)
+        self.assertIn("Nhóm Phí khác (VNĐ/hộ/tháng)", cat_html)
+        self.assertIn("Phí trông giữ xe máy tháng 12", cat_html)
+        self.assertIn("tự động gửi thông báo", cat_html)
+
+        with self.app.app_context():
+            ft_other = FeeType.query.filter_by(name="Phí trông giữ xe máy tháng 12").first()
+            self.assertIsNotNone(ft_other)
+            self.assertEqual(ft_other.mandatory_subtype, "OTHER")
+            ft_other_id = ft_other.id
+
+            # Kiểm tra số tiền trên phiếu thu bằng đúng 120.000 (không nhân diện tích)
+            items = InvoiceItem.query.filter_by(fee_type_id=ft_other_id).all()
+            self.assertGreater(len(items), 0)
+            for it in items:
+                self.assertEqual(it.amount, 120000)
+
+            # Kiểm tra thông báo tự động chỉ chứa thông tin khoản thu mới, không chứa phí cũ
+            hh_12a05 = Household.query.filter_by(household_code="HK012A05").first()
+            notif_other = Notification.query.filter_by(
+                household_id=hh_12a05.id, fee_type_id=ft_other_id
+            ).first()
+            self.assertIsNotNone(notif_other)
+            self.assertIn("Phí trông giữ xe máy tháng 12", notif_other.content)
+            self.assertIn("120.000 VNĐ/hộ/tháng", notif_other.content)
+            self.assertNotIn("Phí dịch vụ chung cư", notif_other.content)
+            self.assertNotIn("Phí quản lý chung cư", notif_other.content)
+            notif_other_id = notif_other.id
+
+        # 2. Tạo mới Đóng góp tự nguyện -> tự động gửi thông báo riêng
+        token = self._get_csrf("/fees/categories")
+        res_vol = self.client.post(
+            "/fees/categories/create",
+            data={
+                "csrf_token": token,
+                "fee_group": "VOLUNTARY",
+                "name": "Quỹ Ủng hộ Trung thu 2026",
+                "suggested_amount": "200000",
+                "start_date": today.isoformat(),
+                "end_date": end_d,
+                "description": "Tổ chức Trung thu cho các cháu thiếu nhi",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("tự động gửi thông báo", res_vol.get_data(as_text=True))
+        with self.app.app_context():
+            ft_vol = FeeType.query.filter_by(name="Quỹ Ủng hộ Trung thu 2026").first()
+            self.assertIsNotNone(ft_vol)
+            ft_vol_id = ft_vol.id
+            notif_vol = Notification.query.filter_by(
+                household_id=hh_12a05.id, fee_type_id=ft_vol_id
+            ).first()
+            self.assertIsNotNone(notif_vol)
+            notif_vol_id = notif_vol.id
+
+        # 3. Cư dân mở chi tiết thông báo -> bấm nút dẫn trực tiếp tới trang thanh toán đúng khoản thu
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("cudan_12a05")
+
+        det_other = self.client.get(f"/payments/notifications/{notif_other_id}")
+        self.assertEqual(det_other.status_code, 200)
+        det_other_html = det_other.get_data(as_text=True)
+        self.assertIn(f"fee_type_id={ft_other_id}", det_other_html)
+        self.assertIn("Thanh toán khoản thu này ngay", det_other_html)
+
+        pay_direct = self.client.get(f"/payments/mandatory?fee_type_id={ft_other_id}")
+        self.assertEqual(pay_direct.status_code, 200)
+        pay_direct_html = pay_direct.get_data(as_text=True)
+        self.assertIn("Phí trông giữ xe máy tháng 12", pay_direct_html)
+        self.assertIn('value="120000"', pay_direct_html)
+
+        det_vol = self.client.get(f"/payments/notifications/{notif_vol_id}")
+        self.assertEqual(det_vol.status_code, 200)
+        self.assertIn(f"fee_type_id={ft_vol_id}", det_vol.get_data(as_text=True))
+
+        vol_direct = self.client.get(f"/payments/voluntary?fee_type_id={ft_vol_id}")
+        self.assertEqual(vol_direct.status_code, 200)
+        self.assertIn("Quỹ Ủng hộ Trung thu 2026", vol_direct.get_data(as_text=True))
+
 
 if __name__ == "__main__":
     unittest.main()

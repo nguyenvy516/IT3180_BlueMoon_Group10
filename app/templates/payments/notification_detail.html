@@ -50,8 +50,8 @@
 
     <div class="d-flex flex-wrap gap-2 no-print">
       {% if notif.notif_type == "MANDATORY" %}
-      <a href="{{ url_for('payments.pay_mandatory') }}" class="btn btn-primary btn-sm">
-        <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>Thanh toán ngay
+      <a href="{{ url_for('payments.pay_mandatory', fee_type_id=notif.fee_type_id, period_id=notif.billing_period_id) if notif.fee_type_id else url_for('payments.pay_mandatory', period_id=notif.billing_period_id) }}" class="btn btn-primary btn-sm">
+        <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>{{ 'Thanh toán khoản thu này ngay' if notif.fee_type_id else 'Thanh toán ngay' }}
       </a>
       {% else %}
       <a href="{{ url_for('payments.contribute_voluntary', fee_type_id=notif.fee_type_id) }}" class="btn btn-primary btn-sm">

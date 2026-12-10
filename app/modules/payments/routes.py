@@ -247,14 +247,42 @@ def pay_mandatory():
     apt_num = hh.apartment.apartment_number
     errors: dict[str, str] = {}
     default_now_local = now_vn().strftime("%Y-%m-%dT%H:%M")
+
+    # Hỗ trợ điều hướng trực tiếp từ thông báo khoản thu mới (?fee_type_id=...&period_id=...)
+    focus_fee_id = request.args.get("fee_type_id", type=int)
+    focus_period_id = request.args.get("period_id", type=int)
+    focused_fee = db.session.get(FeeType, focus_fee_id) if focus_fee_id else None
+
+    default_invoice_ids = [inv.id for inv in payable_invoices]
     default_amount = sum(inv.available_debt for inv in payable_invoices)
+    default_note = ""
+
+    if focused_fee is not None:
+        matched_invs = [
+            inv
+            for inv in payable_invoices
+            if any(it.fee_type_id == focused_fee.id for it in inv.items)
+            and (not focus_period_id or inv.billing_period_id == focus_period_id)
+        ]
+        if matched_invs:
+            target_inv = matched_invs[0]
+            target_item = next(it for it in target_inv.items if it.fee_type_id == focused_fee.id)
+            default_invoice_ids = [target_inv.id]
+            default_amount = min(target_inv.available_debt, int(target_item.amount))
+            default_note = f"Thanh toán {focused_fee.name}"
+    elif focus_period_id:
+        matched_invs = [inv for inv in payable_invoices if inv.billing_period_id == focus_period_id]
+        if matched_invs:
+            default_invoice_ids = [inv.id for inv in matched_invs]
+            default_amount = sum(inv.available_debt for inv in matched_invs)
+
     form_data = {
-        "invoice_ids": [inv.id for inv in payable_invoices],
+        "invoice_ids": default_invoice_ids,
         "payment_method": METHOD_VIETQR,
         "amount": str(default_amount),
         "bank_ref_code": "",
         "transfer_time": default_now_local,
-        "notes": "",
+        "notes": default_note,
     }
 
     if request.method == "POST":
@@ -353,8 +381,12 @@ def pay_mandatory():
                 db.session.rollback()
                 flash(str(exc), "danger")
 
-    default_periods = "-".join(inv.billing_period.period_code.replace("-", "") for inv in payable_invoices)
-    add_info = f"{apt_num} TTP {default_periods or 'PHI'}"
+    selected_for_qr = [inv for inv in payable_invoices if inv.id in set(form_data["invoice_ids"])] or payable_invoices
+    default_periods = "-".join(inv.billing_period.period_code.replace("-", "") for inv in selected_for_qr)
+    if focused_fee is not None:
+        add_info = f"{apt_num} TTP {focused_fee.code}"
+    else:
+        add_info = f"{apt_num} TTP {default_periods or 'PHI'}"
     qr_url = build_vietqr_url(default_amount, add_info)
 
     return render_template(
@@ -367,6 +399,7 @@ def pay_mandatory():
         qr_url=qr_url,
         errors=errors,
         form_data=form_data,
+        focused_fee=focused_fee,
         now_dt_local=default_now_local,
     )
 

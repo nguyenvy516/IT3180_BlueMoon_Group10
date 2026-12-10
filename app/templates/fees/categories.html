@@ -18,7 +18,7 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
   <div>
     <h2 class="h5 fw-bold mb-1">Danh mục Khoản thu &amp; Quỹ vận động</h2>
-    <p class="text-muted small mb-0">Phân tách rõ nhóm Phí bắt buộc hằng tháng theo diện tích (m²) và các đợt Đóng góp tự nguyện</p>
+    <p class="text-muted small mb-0">Phân tách rõ 3 nhóm: Phí bắt buộc định kỳ theo diện tích (m²), Đợt Đóng góp tự nguyện và Phí khác tính theo hộ/tháng</p>
   </div>
   <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalAddFee">
     <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm mới khoản thu
@@ -79,7 +79,7 @@
 </div>
 
 <!-- Nhóm 2: Đóng góp tự nguyện -->
-<div class="card bm-card">
+<div class="card bm-card mb-4">
   <div class="card-header bg-white border-bottom py-3">
     <h3 class="h6 fw-bold mb-0 text-success">
       <i class="bi bi-heart me-2" aria-hidden="true"></i>Nhóm Đợt vận động Đóng góp tự nguyện
@@ -131,6 +131,59 @@
   </div>
 </div>
 
+<!-- Nhóm 3: Phí khác (VNĐ/hộ/tháng) -->
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3">
+    <h3 class="h6 fw-bold mb-0 text-warning-emphasis">
+      <i class="bi bi-layers me-2 text-warning" aria-hidden="true"></i>Nhóm Phí khác (VNĐ/hộ/tháng)
+    </h3>
+  </div>
+  <div class="card-body p-0">
+    {% if other_fees %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="text-col ps-3">Mã khoản thu</th>
+            <th class="text-col">Tên khoản phí khác</th>
+            <th class="num-col">Số tiền (VNĐ/hộ/tháng)</th>
+            <th class="center-col">Thời gian hiệu lực</th>
+            <th class="text-col">Trạng thái</th>
+            <th class="text-col">Mô tả</th>
+            <th class="center-col pe-3">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in other_fees %}
+          <tr>
+            <td class="text-col ps-3"><code>{{ f.code }}</code></td>
+            <td class="text-col fw-semibold">{{ f.name }}</td>
+            <td class="num-col fw-bold text-dark">{{ f.unit_price|vnd }}</td>
+            <td class="center-col">{{ f.start_date|date_vn }} – {{ f.end_date|date_vn }}</td>
+            <td class="text-col">{{ render_status_badge(f.status) }}</td>
+            <td class="text-col text-muted">{{ f.description or '—' }}</td>
+            <td class="center-col pe-3 text-nowrap">
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditFee{{ f.id }}">Cập nhật</button>
+              <form method="post" action="{{ url_for('fees.delete_category', fee_id=f.id) }}" class="d-inline"
+                    data-confirm-title="Xác nhận xóa khoản phí khác"
+                    data-confirm-message="Bạn có chắc chắn muốn xóa khoản thu '{{ f.name }}'?"
+                    data-confirm-btn="Xóa"
+                    data-confirm-variant="danger">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-danger btn-sm">Xóa</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Chưa có khoản phí khác nào", "Các khoản phí khác (tính theo VNĐ/hộ/tháng) khi tạo mới sẽ hiển thị tại đây và tự động thông báo tới cư dân.", icon="bi-layers") }}
+    {% endif %}
+  </div>
+</div>
+
 <!-- Modal Thêm mới khoản thu -->
 <div class="modal fade" id="modalAddFee" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg">
@@ -144,20 +197,20 @@
         <div class="modal-body">
           <div class="row g-3">
             <div class="col-md-12">
-              <label class="form-label small fw-medium">Nhóm khoản thu <span class="text-danger">*</span></label>
+              <label class="form-label small fw-medium">Loại khoản thu mới <span class="text-danger">*</span></label>
               <select name="fee_group" id="add-fee-group" class="form-select form-select-sm" onchange="toggleAddFeeFields()">
-                <option value="MANDATORY">Phí bắt buộc khác</option>
+                <option value="MANDATORY">Phí khác (VNĐ/hộ/tháng)</option>
                 <option value="VOLUNTARY">Đóng góp tự nguyện</option>
               </select>
               <input type="hidden" name="mandatory_subtype" value="OTHER">
             </div>
             <div class="col-12">
               <label class="form-label small fw-medium">Tên khoản thu <span class="text-danger">*</span></label>
-              <input type="text" name="name" class="form-control form-control-sm" placeholder="VD: Quỹ khuyến học BlueMoon 2026" required>
+              <input type="text" name="name" class="form-control form-control-sm" placeholder="VD: Phí gửi xe tháng 12 hoặc Quỹ khuyến học BlueMoon" required>
             </div>
             <div class="col-md-4" id="add-unit-wrap">
-              <label class="form-label small fw-medium">Đơn giá (VNĐ/m²/tháng) <span class="text-danger">*</span></label>
-              <input type="number" name="unit_price" class="form-control form-control-sm" placeholder="VD: 10000">
+              <label class="form-label small fw-medium">Số tiền (VNĐ/hộ/tháng) <span class="text-danger">*</span></label>
+              <input type="number" name="unit_price" min="1000" class="form-control form-control-sm" placeholder="VD: 120000">
             </div>
             <div class="col-md-4 d-none" id="add-sug-wrap">
               <label class="form-label small fw-medium">Mức gợi ý tham khảo (VNĐ)</label>
@@ -187,7 +240,7 @@
 </div>
 
 <!-- Các Modal Cập nhật cho từng khoản thu -->
-{% for f in mandatory_fees + voluntary_fees %}
+{% for f in mandatory_fees + voluntary_fees + other_fees %}
 <div class="modal fade" id="modalEditFee{{ f.id }}" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content bm-card">
@@ -200,7 +253,7 @@
         <div class="modal-body">
           <div class="mb-3">
             <label class="form-label small fw-medium">Nhóm khoản thu</label>
-            <input type="text" value="{{ f.fee_group|status_label }}" class="form-control form-control-sm" readonly>
+            <input type="text" value="{% if f.fee_group == 'MANDATORY' and f.mandatory_subtype == 'OTHER' %}Phí khác (VNĐ/hộ/tháng){% else %}{{ f.fee_group|status_label }}{% endif %}" class="form-control form-control-sm" readonly>
           </div>
           <div class="mb-3">
             <label class="form-label small fw-medium">Tên khoản thu <span class="text-danger">*</span></label>
@@ -208,7 +261,10 @@
           </div>
           {% if f.fee_group == 'MANDATORY' %}
           <div class="mb-3">
-            <label class="form-label small fw-medium">Đơn giá áp dụng cho kỳ tương lai (VNĐ/m²/tháng) <span class="text-danger">*</span></label>
+            <label class="form-label small fw-medium">
+              {% if f.mandatory_subtype == 'OTHER' %}Số tiền áp dụng cho kỳ tương lai (VNĐ/hộ/tháng){% else %}Đơn giá áp dụng cho kỳ tương lai (VNĐ/m²/tháng){% endif %}
+              <span class="text-danger">*</span>
+            </label>
             <input type="number" name="unit_price" value="{{ f.unit_price }}" class="form-control form-control-sm" required>
           </div>
           {% else %}
