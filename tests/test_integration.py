@@ -14,6 +14,9 @@ if PROJECT_ROOT not in sys.path:
 from app import create_app
 from app.config import Config
 from app.models import (
+    APT_OCCUPIED,
+    APT_VACANT,
+    Apartment,
     BillingPeriod,
     FeeType,
     Household,
@@ -639,6 +642,125 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
         self._login("cudan_0601")
         other_proof = self.client.get(f"/payments/proof/{pay_proof_id}")
         self.assertEqual(other_proof.status_code, 403)
+
+    def test_06_create_vacant_apartment_and_assign_household_later(self):
+        """Kiểm thử thêm căn hộ trống không cần thông tin hộ, sửa căn hộ trống và gán hộ sau."""
+        self._login("bqt_admin")
+        today = date.today()
+
+        # 1. Thêm mới căn hộ trống 1801 (để trống toàn bộ thông tin hộ gia đình)
+        token = self._get_csrf("/residents/households")
+        res_vac = self.client.post(
+            "/residents/households/create",
+            data={
+                "csrf_token": token,
+                "apartment_number": "1801",
+                "floor": "Tầng 18",
+                "area_sqm": "92,5",
+                "apartment_type": "STANDARD",
+                "vacant_only": "1",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Đã thêm mới căn hộ trống 1801", res_vac.get_data(as_text=True))
+
+        with self.app.app_context():
+            apt = Apartment.query.filter_by(apartment_number="1801").first()
+            self.assertIsNotNone(apt)
+            self.assertEqual(apt.status, APT_VACANT)
+            apt_id = apt.id
+
+        # 2. Lọc theo trạng thái Căn hộ trống phải hiển thị 1801 và nút Thêm hộ vào căn
+        vac_page = self.client.get("/residents/households?status=VACANT")
+        vac_html = vac_page.get_data(as_text=True)
+        self.assertEqual(vac_page.status_code, 200)
+        self.assertIn("1801", vac_html)
+        self.assertIn("Thêm hộ vào căn", vac_html)
+        self.assertNotIn("HK012A05", vac_html)
+
+        # 3. Cập nhật thông tin căn hộ trống (đổi diện tích lên 95,0 m² & loại Penthouse)
+        token = self._get_csrf("/residents/households")
+        upd_apt = self.client.post(
+            f"/residents/apartments/{apt_id}/update",
+            data={
+                "csrf_token": token,
+                "floor": "Tầng 18",
+                "area_sqm": "95,0",
+                "apartment_type": "PENTHOUSE",
+                "notes": "Căn góc hướng Đông Nam",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Đã cập nhật thông tin căn hộ 1801", upd_apt.get_data(as_text=True))
+        with self.app.app_context():
+            apt = db.session.get(Apartment, apt_id)
+            self.assertEqual(float(apt.area_sqm), 95.0)
+            self.assertEqual(apt.apartment_type, "PENTHOUSE")
+
+        # 4. Sau này có hộ chuyển đến -> gán hộ HK01801 vào căn 1801
+        token = self._get_csrf("/residents/households")
+        assign_hh = self.client.post(
+            "/residents/households/create",
+            data={
+                "csrf_token": token,
+                "apartment_number": "1801",
+                "floor": "Tầng 18",
+                "area_sqm": "95,0",
+                "apartment_type": "PENTHOUSE",
+                "household_code": "HK01801",
+                "move_in_date": today.isoformat(),
+                "contact_phone": "0988123456",
+                "contact_email": "chuho1801@gmail.com",
+                "head_full_name": "Trần Quốc Bảo",
+                "head_cccd": "001089001801",
+                "head_dob": "1989-08-20",
+                "head_gender": "MALE",
+                "head_hometown": "Hà Nội",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Đã thêm mới hộ gia đình HK01801", assign_hh.get_data(as_text=True))
+        with self.app.app_context():
+            apt = db.session.get(Apartment, apt_id)
+            self.assertEqual(apt.status, APT_OCCUPIED)
+            self.assertIsNotNone(apt.active_household)
+            self.assertEqual(apt.active_household.household_code, "HK01801")
+
+        # 5. Nhập sai một vài trường -> giữ nguyên giá trị đã nhập đúng, tự mở lại modal & báo lỗi đỏ dưới từng ô sai
+        token = self._get_csrf("/residents/households")
+        bad_hh = self.client.post(
+            "/residents/households/create",
+            data={
+                "csrf_token": token,
+                "apartment_number": "1802",
+                "floor": "Tầng 18",
+                "area_sqm": "88,5",
+                "apartment_type": "STANDARD",
+                "household_code": "HK01802",
+                "move_in_date": today.isoformat(),
+                "contact_phone": "0988777666",
+                "contact_email": "valid1802@gmail.com",
+                "head_full_name": "A",
+                "head_cccd": "12345",
+                "head_dob": (today - timedelta(days=365 * 10)).isoformat(),
+                "head_gender": "MALE",
+                "head_hometown": "Hải Phòng",
+            },
+            follow_redirects=True,
+        )
+        bad_html = bad_hh.get_data(as_text=True)
+        self.assertEqual(bad_hh.status_code, 200)
+        # Tự mở lại modal
+        self.assertIn("bsModal.show()", bad_html)
+        # Giữ nguyên các trường đã nhập đúng
+        self.assertIn('value="1802"', bad_html)
+        self.assertIn('value="0988777666"', bad_html)
+        self.assertIn('value="valid1802@gmail.com"', bad_html)
+        self.assertIn('value="Hải Phòng"', bad_html)
+        # Hiển thị thông báo lỗi inline đúng dưới các trường sai
+        self.assertIn("Họ và tên Chủ hộ phải từ 2–100 ký tự.", bad_html)
+        self.assertIn("Số CCCD phải gồm đúng 12 chữ số.", bad_html)
+        self.assertIn("Chủ hộ phải từ đủ 18 tuổi trở lên.", bad_html)
 
 
 if __name__ == "__main__":

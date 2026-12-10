@@ -12,6 +12,7 @@ from flask import (
     render_template,
     request,
     send_file,
+    session,
     url_for,
 )
 from sqlalchemy import func
@@ -131,23 +132,24 @@ def households():
     )
 
     filtered = []
-    for hh in all_households:
-        if status_filter and hh.status != status_filter:
-            continue
-        head = hh.head_resident
-        if q:
-            hay = " ".join(
-                [
-                    hh.household_code or "",
-                    hh.apartment.apartment_number if hh.apartment else "",
-                    head.full_name if head else "",
-                    head.cccd if head and head.cccd else "",
-                    hh.contact_phone or "",
-                ]
-            ).lower()
-            if q not in hay:
+    if status_filter != APT_VACANT:
+        for hh in all_households:
+            if status_filter and hh.status != status_filter:
                 continue
-        filtered.append(hh)
+            head = hh.head_resident
+            if q:
+                hay = " ".join(
+                    [
+                        hh.household_code or "",
+                        hh.apartment.apartment_number if hh.apartment else "",
+                        head.full_name if head else "",
+                        head.cccd if head and head.cccd else "",
+                        hh.contact_phone or "",
+                    ]
+                ).lower()
+                if q not in hay:
+                    continue
+            filtered.append(hh)
 
     vacant_apartments = [
         apt
@@ -158,6 +160,15 @@ def households():
         if apt.status == APT_VACANT
     ]
 
+    filtered_vacant_apartments = []
+    if status_filter in ("", APT_VACANT):
+        for apt in vacant_apartments:
+            if q:
+                hay = f"{apt.apartment_number} {apt.floor} {apt.notes or ''}".lower()
+                if q not in hay:
+                    continue
+            filtered_vacant_apartments.append(apt)
+
     histories = (
         HouseholdHistory.query.order_by(HouseholdHistory.change_date.desc(), HouseholdHistory.id.desc())
         .limit(30)
@@ -165,103 +176,196 @@ def households():
     )
     hh_lookup = {h.id: h for h in all_households}
     user_lookup = {u.id: u.full_name for u in User.query.all()}
+    create_state = session.pop("create_household_state", None) or {}
+    create_form_data = create_state.get("data") or {}
+    create_form_errors = create_state.get("errors") or {}
+    reopen_create_modal = bool(create_form_errors)
 
     return render_template(
         "residents/households.html",
         households=filtered,
         vacant_apartments=vacant_apartments,
+        filtered_vacant_apartments=filtered_vacant_apartments,
         histories=histories,
         hh_lookup=hh_lookup,
         user_lookup=user_lookup,
         q=request.args.get("q") or "",
         status_filter=status_filter,
         today_iso=date.today().isoformat(),
+        create_form_data=create_form_data,
+        create_form_errors=create_form_errors,
+        reopen_create_modal=reopen_create_modal,
     )
 
 
 @residents_bp.route("/households/create", methods=["POST"])
 @bqt_required
 def create_household():
-    """Thêm mới hồ sơ hộ gia đình & căn hộ kèm Chủ hộ ban đầu."""
-    apt_num = (request.form.get("apartment_number") or "").strip().upper()
+    """Thêm mới căn hộ trống hoặc thêm mới hồ sơ hộ gia đình & căn hộ kèm Chủ hộ ban đầu."""
+    apt_num_raw = (request.form.get("apartment_number") or "").strip()
+    apt_num = apt_num_raw.upper()
     floor = (request.form.get("floor") or "").strip()
-    raw_area = (request.form.get("area_sqm") or "").strip().replace(",", ".")
+    raw_area_display = (request.form.get("area_sqm") or "").strip()
+    raw_area = raw_area_display.replace(",", ".")
     apt_type = (request.form.get("apartment_type") or APT_TYPE_STANDARD).strip()
-    hh_code = (request.form.get("household_code") or "").strip().upper()
-    move_in = parse_date_vn(request.form.get("move_in_date") or "")
+    apt_notes = (request.form.get("apartment_notes") or "").strip()
+    vacant_only = request.form.get("vacant_only") == "1"
+
+    hh_code_raw = (request.form.get("household_code") or "").strip()
+    hh_code = hh_code_raw.upper()
+    move_in_raw = (request.form.get("move_in_date") or "").strip()
+    move_in = parse_date_vn(move_in_raw)
     phone = (request.form.get("contact_phone") or "").strip()
     email = (request.form.get("contact_email") or "").strip()
 
     head_name = " ".join((request.form.get("head_full_name") or "").strip().split())
     head_cccd = (request.form.get("head_cccd") or "").strip()
-    head_dob = parse_date_vn(request.form.get("head_dob") or "")
+    head_dob_raw = (request.form.get("head_dob") or "").strip()
+    head_dob = parse_date_vn(head_dob_raw)
     head_gender = (request.form.get("head_gender") or GENDER_MALE).strip()
     head_hometown = (request.form.get("head_hometown") or "Hà Nội").strip()
     head_occupation = (request.form.get("head_occupation") or "").strip()
 
-    errs = []
+    form_data = {
+        "apartment_number": apt_num_raw,
+        "floor": floor,
+        "area_sqm": raw_area_display,
+        "apartment_type": apt_type,
+        "apartment_notes": apt_notes,
+        "vacant_only": "1" if vacant_only else "",
+        "household_code": hh_code_raw,
+        "move_in_date": move_in_raw or date.today().isoformat(),
+        "contact_phone": phone,
+        "contact_email": email,
+        "head_full_name": head_name,
+        "head_cccd": head_cccd,
+        "head_dob": head_dob_raw,
+        "head_gender": head_gender,
+        "head_hometown": head_hometown,
+    }
+
+    def _fail_with_state(errors_dict: dict[str, str]):
+        session["create_household_state"] = {
+            "data": form_data,
+            "errors": errors_dict,
+        }
+        return redirect(url_for("residents.households"))
+
+    # Nếu bật chế độ căn hộ trống hoặc bỏ trống toàn bộ thông tin hộ gia đình & chủ hộ -> chỉ tạo căn hộ trống
+    is_vacant_creation = vacant_only or not any(
+        [hh_code, phone, email, head_name, head_cccd, head_dob_raw]
+    )
+
+    field_errors: dict[str, str] = {}
     if not apt_num:
-        errs.append("Vui lòng nhập Số căn hộ.")
+        field_errors["apartment_number"] = "Vui lòng nhập Số căn hộ."
     if not floor:
-        errs.append("Vui lòng nhập Tầng.")
+        field_errors["floor"] = "Vui lòng nhập Tầng."
+    else:
+        fnum = _extract_floor_num(floor)
+        if fnum < 2 or fnum > 30:
+            field_errors["floor"] = "Tầng căn hộ phải nằm trong khoảng Tầng 2 đến Tầng 30."
     fnum = _extract_floor_num(floor)
-    if fnum < 2 or fnum > 30:
-        errs.append("Tầng căn hộ phải nằm trong khoảng Tầng 2 đến Tầng 30.")
 
     area_dec = None
-    try:
-        area_dec = Decimal(raw_area)
-        if area_dec <= 0:
-            errs.append("Diện tích sở hữu (m²) phải lớn hơn 0.")
-    except (InvalidOperation, ValueError):
-        errs.append("Diện tích sở hữu (m²) không hợp lệ.")
+    if not raw_area:
+        field_errors["area_sqm"] = "Vui lòng nhập Diện tích sở hữu (m²)."
+    else:
+        try:
+            area_dec = Decimal(raw_area)
+            if area_dec <= 0:
+                field_errors["area_sqm"] = "Diện tích sở hữu (m²) phải lớn hơn 0."
+        except (InvalidOperation, ValueError):
+            field_errors["area_sqm"] = "Diện tích sở hữu (m²) không hợp lệ."
 
-    if not RE_HOUSEHOLD_CODE.match(hh_code):
-        errs.append("Mã hộ gia đình chỉ gồm chữ in hoa và số, không chứa khoảng trắng (vd: HK012A06).")
+    if apt_type not in (APT_TYPE_STANDARD, APT_TYPE_PENTHOUSE):
+        field_errors["apartment_type"] = "Loại căn hộ không hợp lệ."
+
+    apt = (
+        Apartment.query.filter(
+            func.upper(Apartment.apartment_number) == apt_num,
+            Apartment.is_deleted.is_(False),
+        ).first()
+        if apt_num
+        else None
+    )
+
+    if is_vacant_creation:
+        form_data["vacant_only"] = "1"
+        if apt is not None and "apartment_number" not in field_errors:
+            field_errors["apartment_number"] = f"Căn hộ {apt_num} đã tồn tại trong hệ thống."
+        if field_errors:
+            return _fail_with_state(field_errors)
+
+        new_apt = Apartment(
+            apartment_number=apt_num,
+            floor=floor,
+            floor_number=fnum,
+            area_sqm=area_dec,
+            apartment_type=apt_type,
+            notes=apt_notes or None,
+            created_by=g.current_user.id,
+        )
+        db.session.add(new_apt)
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return _fail_with_state(
+                {"_general": "Không thể thêm mới căn hộ trống do lỗi dữ liệu. Vui lòng thử lại."}
+            )
+        flash(
+            f"Đã thêm mới căn hộ trống {apt_num} ({floor}, {format_area(area_dec)} m²) thành công.",
+            "success",
+        )
+        return redirect(url_for("residents.households"))
+
+    if not hh_code:
+        field_errors["household_code"] = "Vui lòng nhập Mã hộ gia đình."
+    elif not RE_HOUSEHOLD_CODE.match(hh_code):
+        field_errors["household_code"] = "Mã hộ gia đình chỉ gồm chữ in hoa và số, không chứa khoảng trắng (vd: HK012A06)."
+    elif Household.query.filter_by(household_code=hh_code).first():
+        field_errors["household_code"] = f"Mã hộ gia đình '{hh_code}' đã tồn tại."
+
     if not move_in:
-        errs.append("Ngày chuyển đến không hợp lệ.")
+        field_errors["move_in_date"] = "Vui lòng nhập Ngày chuyển đến hợp lệ."
 
     ok_p, msg_p = validate_phone(phone)
     if not ok_p:
-        errs.append(msg_p)
+        field_errors["contact_phone"] = msg_p
     ok_e, msg_e = validate_email(email)
     if not ok_e:
-        errs.append(msg_e)
+        field_errors["contact_email"] = msg_e
 
-    if len(head_name) < 2:
-        errs.append("Vui lòng nhập Họ và tên Chủ hộ hợp lệ.")
+    if len(head_name) < 2 or len(head_name) > 100:
+        field_errors["head_full_name"] = "Họ và tên Chủ hộ phải từ 2–100 ký tự."
+
     ok_c, msg_c = validate_cccd(head_cccd)
     if not ok_c:
-        errs.append(f"Chủ hộ: {msg_c}")
+        field_errors["head_cccd"] = msg_c
+    else:
+        dup_cccd = Resident.query.filter(
+            Resident.cccd == head_cccd,
+            Resident.residence_status.in_(ACTIVE_RESIDENCE_STATUSES),
+        ).first()
+        if dup_cccd:
+            field_errors["head_cccd"] = "Số CCCD Chủ hộ đã trùng với nhân khẩu đang cư trú trong hệ thống."
+
     if not head_dob or head_dob > date.today():
-        errs.append("Ngày sinh Chủ hộ không hợp lệ.")
+        field_errors["head_dob"] = "Ngày sinh Chủ hộ không hợp lệ hoặc lớn hơn ngày hiện tại."
     elif (_calc_age(head_dob) or 0) < 18:
-        errs.append("Chủ hộ phải từ đủ 18 tuổi trở lên.")
+        field_errors["head_dob"] = "Chủ hộ phải từ đủ 18 tuổi trở lên."
+
     if head_gender not in (GENDER_MALE, GENDER_FEMALE):
-        errs.append("Giới tính Chủ hộ không hợp lệ.")
+        field_errors["head_gender"] = "Vui lòng chọn Giới tính Chủ hộ hợp lệ."
 
-    if Household.query.filter_by(household_code=hh_code).first():
-        errs.append(f"Mã hộ gia đình '{hh_code}' đã tồn tại.")
-
-    dup_cccd = Resident.query.filter(
-        Resident.cccd == head_cccd,
-        Resident.residence_status.in_(ACTIVE_RESIDENCE_STATUSES),
-    ).first()
-    if dup_cccd:
-        errs.append("Số CCCD Chủ hộ đã trùng với nhân khẩu đang cư trú trong hệ thống.")
-
-    apt = Apartment.query.filter(
-        func.upper(Apartment.apartment_number) == apt_num,
-        Apartment.is_deleted.is_(False),
-    ).first()
-    if apt and apt.active_household is not None:
-        errs.append(
+    if apt and apt.active_household is not None and "apartment_number" not in field_errors:
+        field_errors["apartment_number"] = (
             f"Căn hộ {apt_num} hiện đang có hộ {apt.active_household.household_code} cư trú."
         )
 
-    if errs:
-        flash(" ".join(errs), "danger")
-        return redirect(url_for("residents.households"))
+    if field_errors:
+        return _fail_with_state(field_errors)
 
     if apt is None:
         apt = Apartment(
@@ -269,7 +373,8 @@ def create_household():
             floor=floor,
             floor_number=fnum,
             area_sqm=area_dec,
-            apartment_type=apt_type if apt_type in (APT_TYPE_STANDARD, APT_TYPE_PENTHOUSE) else APT_TYPE_STANDARD,
+            apartment_type=apt_type,
+            notes=apt_notes or None,
             created_by=g.current_user.id,
         )
         db.session.add(apt)
@@ -278,6 +383,9 @@ def create_household():
         apt.floor = floor
         apt.floor_number = fnum
         apt.area_sqm = area_dec
+        apt.apartment_type = apt_type
+        if apt_notes:
+            apt.notes = apt_notes
         apt.updated_by = g.current_user.id
 
     hh = Household(
@@ -310,8 +418,67 @@ def create_household():
         created_by=g.current_user.id,
     )
     db.session.add(head)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return _fail_with_state(
+            {"_general": "Không thể lưu hồ sơ hộ gia đình do lỗi dữ liệu. Vui lòng thử lại."}
+        )
     flash(f"Đã thêm mới hộ gia đình {hh_code} (Căn hộ {apt_num}) thành công.", "success")
+    return redirect(url_for("residents.households"))
+
+
+@residents_bp.route("/apartments/<int:apartment_id>/update", methods=["POST"])
+@bqt_required
+def update_apartment(apartment_id: int):
+    """Cập nhật thông tin căn hộ trống (tầng, diện tích, loại căn hộ, ghi chú)."""
+    apt = db.get_or_404(Apartment, apartment_id)
+    if apt.is_deleted:
+        flash("Căn hộ không còn tồn tại trong hệ thống.", "warning")
+        return redirect(url_for("residents.households"))
+
+    floor = (request.form.get("floor") or "").strip()
+    raw_area = (request.form.get("area_sqm") or "").strip().replace(",", ".")
+    apt_type = (request.form.get("apartment_type") or apt.apartment_type).strip()
+    notes = (request.form.get("notes") or "").strip()
+
+    errs = []
+    if not floor:
+        errs.append("Vui lòng nhập Tầng.")
+    fnum = _extract_floor_num(floor)
+    if fnum < 2 or fnum > 30:
+        errs.append("Tầng căn hộ phải từ Tầng 2 đến Tầng 30.")
+
+    area_dec = None
+    try:
+        area_dec = Decimal(raw_area)
+        if area_dec <= 0:
+            errs.append("Diện tích sở hữu (m²) phải lớn hơn 0.")
+    except (InvalidOperation, ValueError):
+        errs.append("Diện tích sở hữu (m²) không hợp lệ.")
+
+    if apt_type not in (APT_TYPE_STANDARD, APT_TYPE_PENTHOUSE):
+        errs.append("Loại căn hộ không hợp lệ.")
+
+    if errs:
+        flash(" ".join(errs), "danger")
+        return redirect(url_for("residents.households"))
+
+    apt.floor = floor
+    apt.floor_number = fnum
+    apt.area_sqm = area_dec
+    apt.apartment_type = apt_type
+    apt.notes = notes or None
+    apt.updated_by = g.current_user.id
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("Không thể cập nhật thông tin căn hộ do lỗi dữ liệu. Vui lòng thử lại.", "danger")
+        return redirect(url_for("residents.households"))
+
+    flash(f"Đã cập nhật thông tin căn hộ {apt.apartment_number} thành công.", "success")
     return redirect(url_for("residents.households"))
 
 

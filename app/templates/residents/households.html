@@ -33,8 +33,8 @@
     <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalHistory">
       <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Nhật ký biến động hộ
     </button>
-    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateHousehold">
-      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm mới hộ gia đình
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateHousehold" onclick="resetCreateHouseholdModal()">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm Căn hộ / Hộ gia đình
     </button>
   </div>
 </div>
@@ -51,6 +51,7 @@
     <select id="filter-status" name="status" class="form-select form-select-sm">
       <option value="">Tất cả trạng thái</option>
       <option value="ACTIVE" {% if status_filter == 'ACTIVE' %}selected{% endif %}>Đang cư trú</option>
+      <option value="VACANT" {% if status_filter == 'VACANT' %}selected{% endif %}>Căn hộ trống</option>
       <option value="MOVED_OUT" {% if status_filter == 'MOVED_OUT' %}selected{% endif %}>Đã chuyển đi</option>
     </select>
   </div>
@@ -58,7 +59,7 @@
 
 <div class="card bm-card">
   <div class="card-body p-0">
-    {% if households %}
+    {% if households or filtered_vacant_apartments %}
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0 small">
         <thead>
@@ -106,104 +107,224 @@
             </td>
           </tr>
           {% endfor %}
+
+          {% for apt in filtered_vacant_apartments %}
+          <tr class="table-light">
+            <td class="text-col ps-3 text-muted fst-italic">Chưa có hộ</td>
+            <td class="text-col">
+              <strong>{{ apt.apartment_number }}</strong> – {{ apt.floor }}
+              {% if apt.apartment_type == 'PENTHOUSE' %}
+                <span class="badge bg-info-subtle text-info-emphasis ms-1">Penthouse</span>
+              {% endif %}
+            </td>
+            <td class="num-col">{{ apt.area_sqm|area }}</td>
+            <td class="text-col text-muted">—</td>
+            <td class="center-col text-muted">—</td>
+            <td class="num-col text-muted">0</td>
+            <td class="text-col">{{ render_status_badge('VACANT') }}</td>
+            <td class="center-col pe-3 text-nowrap">
+              <button type="button" class="btn btn-outline-primary btn-sm"
+                      data-bs-toggle="modal" data-bs-target="#modalCreateHousehold"
+                      onclick="openAssignHouseholdToApt('{{ apt.apartment_number }}', '{{ apt.floor }}', '{{ apt.area_sqm }}', '{{ apt.apartment_type }}')">
+                Thêm hộ vào căn
+              </button>
+              <button type="button" class="btn btn-outline-secondary btn-sm"
+                      data-bs-toggle="modal" data-bs-target="#modalEditApt{{ apt.id }}">
+                Cập nhật
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
         </tbody>
       </table>
     </div>
     {% else %}
-      {{ render_empty_state("Không tìm thấy hộ gia đình phù hợp", "Thử thay đổi từ khóa hoặc đặt lại bộ lọc.", icon="bi-house-door") }}
+      {{ render_empty_state("Không tìm thấy hộ gia đình hoặc căn hộ phù hợp", "Thử thay đổi từ khóa hoặc đặt lại bộ lọc.", icon="bi-house-door") }}
     {% endif %}
   </div>
 </div>
 
-<!-- Modal Thêm mới hộ gia đình -->
+<!-- Modal Thêm mới Căn hộ / Hộ gia đình -->
+{% set cdata = create_form_data or {} %}
+{% set cerr = create_form_errors or {} %}
 <div class="modal fade" id="modalCreateHousehold" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg">
     <div class="modal-content bm-card">
       <div class="modal-header">
-        <h3 class="modal-title h6 fw-bold">Thêm mới Hộ gia đình &amp; Căn hộ</h3>
+        <h3 class="modal-title h6 fw-bold" id="c-modal-title">Thêm mới Căn hộ &amp; Hộ gia đình</h3>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
       </div>
-      <form method="post" action="{{ url_for('residents.create_household') }}">
+      <form method="post" action="{{ url_for('residents.create_household') }}" id="formCreateHousehold" novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
+          {% if cerr %}
+          <div class="alert alert-danger py-2 px-3 small d-flex align-items-center gap-2 mb-3" id="c-error-banner" role="alert">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0" aria-hidden="true"></i>
+            <span>{{ cerr.get('_general') or 'Một số thông tin chưa hợp lệ. Vui lòng kiểm tra và sửa các trường đánh dấu đỏ bên dưới.' }}</span>
+          </div>
+          {% endif %}
+
           {% if vacant_apartments %}
-          <div class="alert alert-light border small py-2 mb-3">
+          <div class="alert alert-light border small py-2 mb-3" id="c-vacant-quickbar">
             <strong>Chọn nhanh căn hộ trống:</strong>
             {% for a in vacant_apartments %}
             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 ms-1"
-                    onclick="prefillVacantApt('{{ a.apartment_number }}', '{{ a.floor }}', '{{ a.area_sqm }}')">
+                    onclick="prefillVacantApt('{{ a.apartment_number }}', '{{ a.floor }}', '{{ a.area_sqm }}', '{{ a.apartment_type }}')">
               {{ a.apartment_number }} ({{ a.area_sqm|area }} m²)
             </button>
             {% endfor %}
           </div>
           {% endif %}
+
+          <div class="fw-semibold small text-primary mb-2">Thông tin Căn hộ</div>
           <div class="row g-3">
-            <div class="col-md-4">
+            <div class="col-md-3">
               <label class="form-label small fw-medium">Số căn hộ <span class="text-danger">*</span></label>
-              <input type="text" name="apartment_number" id="c-apt-num" class="form-control form-control-sm" placeholder="VD: 12A06" required>
+              <input type="text" name="apartment_number" id="c-apt-num" value="{{ cdata.get('apartment_number', '') }}" class="form-control form-control-sm {% if cerr.get('apartment_number') %}is-invalid{% endif %}" placeholder="VD: 12A06" required>
+              {% if cerr.get('apartment_number') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('apartment_number') }}</div>{% endif %}
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
               <label class="form-label small fw-medium">Tầng <span class="text-danger">*</span></label>
-              <input type="text" name="floor" id="c-apt-floor" class="form-control form-control-sm" placeholder="VD: Tầng 12A" required>
+              <input type="text" name="floor" id="c-apt-floor" value="{{ cdata.get('floor', '') }}" class="form-control form-control-sm {% if cerr.get('floor') %}is-invalid{% endif %}" placeholder="VD: Tầng 12A" required>
+              {% if cerr.get('floor') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('floor') }}</div>{% endif %}
             </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-medium">Diện tích sở hữu (m²) <span class="text-danger">*</span></label>
-              <input type="text" name="area_sqm" id="c-apt-area" class="form-control form-control-sm" placeholder="VD: 85,5" required>
+            <div class="col-md-3">
+              <label class="form-label small fw-medium">Diện tích (m²) <span class="text-danger">*</span></label>
+              <input type="text" name="area_sqm" id="c-apt-area" value="{{ cdata.get('area_sqm', '') }}" class="form-control form-control-sm {% if cerr.get('area_sqm') %}is-invalid{% endif %}" placeholder="VD: 85,5" required>
+              {% if cerr.get('area_sqm') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('area_sqm') }}</div>{% endif %}
             </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-medium">Mã hộ gia đình <span class="text-danger">*</span></label>
-              <input type="text" name="household_code" id="c-hh-code" class="form-control form-control-sm" placeholder="VD: HK012A06" required>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-medium">Ngày chuyển đến <span class="text-danger">*</span></label>
-              <input type="date" name="move_in_date" value="{{ today_iso }}" class="form-control form-control-sm" required>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-medium">Số điện thoại liên hệ <span class="text-danger">*</span></label>
-              <input type="text" name="contact_phone" maxlength="10" class="form-control form-control-sm" placeholder="09xxxxxxxx" required>
-            </div>
-            <div class="col-md-12">
-              <label class="form-label small fw-medium">Email liên hệ <span class="text-danger">*</span></label>
-              <input type="email" name="contact_email" class="form-control form-control-sm" placeholder="chuho@gmail.com" required>
+            <div class="col-md-3">
+              <label class="form-label small fw-medium">Loại căn hộ</label>
+              <select name="apartment_type" id="c-apt-type" class="form-select form-select-sm {% if cerr.get('apartment_type') %}is-invalid{% endif %}">
+                <option value="STANDARD" {% if cdata.get('apartment_type', 'STANDARD') == 'STANDARD' %}selected{% endif %}>Căn hộ tiêu chuẩn</option>
+                <option value="PENTHOUSE" {% if cdata.get('apartment_type') == 'PENTHOUSE' %}selected{% endif %}>Penthouse</option>
+              </select>
+              {% if cerr.get('apartment_type') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('apartment_type') }}</div>{% endif %}
             </div>
           </div>
 
-          <hr class="my-3">
-          <div class="fw-semibold small text-primary mb-2">Thông tin Chủ hộ đại diện ban đầu</div>
-          <div class="row g-3">
-            <div class="col-md-6">
-              <label class="form-label small fw-medium">Họ và tên Chủ hộ <span class="text-danger">*</span></label>
-              <input type="text" name="head_full_name" class="form-control form-control-sm" required>
+          <div class="form-check form-switch mt-3 p-2 ps-5 rounded bg-light border small">
+            <input class="form-check-input" type="checkbox" role="switch" name="vacant_only" value="1" id="c-vacant-only" {% if cdata.get('vacant_only') == '1' %}checked{% endif %} onchange="toggleVacantOnlyMode(this.checked)">
+            <label class="form-check-label fw-medium text-dark" for="c-vacant-only">
+              Chỉ thêm căn hộ trống (chưa có hộ gia đình ở — sẽ cập nhật thông tin hộ sau)
+            </label>
+          </div>
+
+          <div id="c-household-section">
+            <hr class="my-3">
+            <div class="fw-semibold small text-primary mb-2">Thông tin Hộ gia đình</div>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label small fw-medium">Mã hộ gia đình <span class="text-danger">*</span></label>
+                <input type="text" name="household_code" id="c-hh-code" value="{{ cdata.get('household_code', '') }}" class="form-control form-control-sm c-hh-req {% if cerr.get('household_code') %}is-invalid{% endif %}" placeholder="VD: HK012A06" required>
+                {% if cerr.get('household_code') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('household_code') }}</div>{% endif %}
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-medium">Ngày chuyển đến <span class="text-danger">*</span></label>
+                <input type="date" name="move_in_date" id="c-move-in" value="{{ cdata.get('move_in_date') or today_iso }}" class="form-control form-control-sm c-hh-req {% if cerr.get('move_in_date') %}is-invalid{% endif %}" required>
+                {% if cerr.get('move_in_date') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('move_in_date') }}</div>{% endif %}
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-medium">Số điện thoại liên hệ <span class="text-danger">*</span></label>
+                <input type="text" name="contact_phone" id="c-phone" maxlength="10" value="{{ cdata.get('contact_phone', '') }}" class="form-control form-control-sm c-hh-req {% if cerr.get('contact_phone') %}is-invalid{% endif %}" placeholder="09xxxxxxxx" required>
+                {% if cerr.get('contact_phone') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('contact_phone') }}</div>{% endif %}
+              </div>
+              <div class="col-md-12">
+                <label class="form-label small fw-medium">Email liên hệ <span class="text-danger">*</span></label>
+                <input type="email" name="contact_email" id="c-email" value="{{ cdata.get('contact_email', '') }}" class="form-control form-control-sm c-hh-req {% if cerr.get('contact_email') %}is-invalid{% endif %}" placeholder="chuho@gmail.com" required>
+                {% if cerr.get('contact_email') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('contact_email') }}</div>{% endif %}
+              </div>
             </div>
-            <div class="col-md-6">
-              <label class="form-label small fw-medium">Số CCCD (12 chữ số) <span class="text-danger">*</span></label>
-              <input type="text" name="head_cccd" maxlength="12" class="form-control form-control-sm" required>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-medium">Ngày sinh <span class="text-danger">*</span></label>
-              <input type="date" name="head_dob" class="form-control form-control-sm" required>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-medium">Giới tính <span class="text-danger">*</span></label>
-              <select name="head_gender" class="form-select form-select-sm">
-                <option value="MALE">Nam</option>
-                <option value="FEMALE">Nữ</option>
-              </select>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-medium">Quê quán</label>
-              <input type="text" name="head_hometown" value="Hà Nội" class="form-control form-control-sm">
+
+            <hr class="my-3">
+            <div class="fw-semibold small text-primary mb-2">Thông tin Chủ hộ đại diện ban đầu</div>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Họ và tên Chủ hộ <span class="text-danger">*</span></label>
+                <input type="text" name="head_full_name" id="c-head-name" value="{{ cdata.get('head_full_name', '') }}" class="form-control form-control-sm c-hh-req {% if cerr.get('head_full_name') %}is-invalid{% endif %}" required>
+                {% if cerr.get('head_full_name') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('head_full_name') }}</div>{% endif %}
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Số CCCD (12 chữ số) <span class="text-danger">*</span></label>
+                <input type="text" name="head_cccd" id="c-head-cccd" maxlength="12" value="{{ cdata.get('head_cccd', '') }}" class="form-control form-control-sm c-hh-req {% if cerr.get('head_cccd') %}is-invalid{% endif %}" required>
+                {% if cerr.get('head_cccd') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('head_cccd') }}</div>{% endif %}
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-medium">Ngày sinh <span class="text-danger">*</span></label>
+                <input type="date" name="head_dob" id="c-head-dob" value="{{ cdata.get('head_dob', '') }}" max="{{ today_iso }}" class="form-control form-control-sm c-hh-req {% if cerr.get('head_dob') %}is-invalid{% endif %}" required>
+                {% if cerr.get('head_dob') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('head_dob') }}</div>{% endif %}
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-medium">Giới tính <span class="text-danger">*</span></label>
+                <select name="head_gender" id="c-head-gender" class="form-select form-select-sm {% if cerr.get('head_gender') %}is-invalid{% endif %}">
+                  <option value="MALE" {% if cdata.get('head_gender', 'MALE') == 'MALE' %}selected{% endif %}>Nam</option>
+                  <option value="FEMALE" {% if cdata.get('head_gender') == 'FEMALE' %}selected{% endif %}>Nữ</option>
+                </select>
+                {% if cerr.get('head_gender') %}<div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('head_gender') }}</div>{% endif %}
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-medium">Quê quán</label>
+                <input type="text" name="head_hometown" id="c-head-hometown" value="{{ cdata.get('head_hometown', 'Hà Nội') }}" class="form-control form-control-sm">
+              </div>
             </div>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
-          <button type="submit" class="btn btn-primary btn-sm">Lưu thông tin</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="c-submit-btn">Lưu thông tin</button>
         </div>
       </form>
     </div>
   </div>
 </div>
+
+<!-- Modal Cập nhật Căn hộ trống -->
+{% for apt in filtered_vacant_apartments %}
+<div class="modal fade" id="modalEditApt{{ apt.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Cập nhật Căn hộ trống {{ apt.apartment_number }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form method="post" action="{{ url_for('residents.update_apartment', apartment_id=apt.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="form-label small fw-medium">Số căn hộ</label>
+              <input type="text" value="{{ apt.apartment_number }}" class="form-control form-control-sm" readonly>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-medium">Loại căn hộ</label>
+              <select name="apartment_type" class="form-select form-select-sm">
+                <option value="STANDARD" {% if apt.apartment_type == 'STANDARD' %}selected{% endif %}>Căn hộ tiêu chuẩn</option>
+                <option value="PENTHOUSE" {% if apt.apartment_type == 'PENTHOUSE' %}selected{% endif %}>Penthouse</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-medium">Tầng <span class="text-danger">*</span></label>
+              <input type="text" name="floor" value="{{ apt.floor }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-medium">Diện tích sở hữu (m²) <span class="text-danger">*</span></label>
+              <input type="text" name="area_sqm" value="{{ apt.area_sqm|area }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-medium">Ghi chú</label>
+              <input type="text" name="notes" value="{{ apt.notes or '' }}" class="form-control form-control-sm" placeholder="VD: Đang bàn giao, chưa có chủ hộ...">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endfor %}
 
 <!-- Các Modal Cập nhật & Ghi nhận biến động cho từng hộ -->
 {% for hh in households %}
@@ -428,16 +549,110 @@
 
 {% block extra_js %}
 <script>
-function prefillVacantApt(num, floor, area) {
+function toggleVacantOnlyMode(isVacantOnly) {
+  const hhSection = document.getElementById("c-household-section");
+  const quickbar = document.getElementById("c-vacant-quickbar");
+  const submitBtn = document.getElementById("c-submit-btn");
+  const titleEl = document.getElementById("c-modal-title");
+  if (!hhSection) return;
+  hhSection.classList.toggle("d-none", isVacantOnly);
+  if (quickbar) quickbar.classList.toggle("d-none", isVacantOnly);
+  hhSection.querySelectorAll(".c-hh-req").forEach(function (el) {
+    el.required = !isVacantOnly;
+  });
+  if (submitBtn) {
+    submitBtn.textContent = isVacantOnly ? "Lưu căn hộ trống" : "Lưu thông tin";
+  }
+  if (titleEl) {
+    titleEl.textContent = isVacantOnly ? "Thêm mới Căn hộ trống" : "Thêm mới Căn hộ & Hộ gia đình";
+  }
+}
+function clearCreateModalErrors() {
+  const form = document.getElementById("formCreateHousehold");
+  if (!form) return;
+  form.querySelectorAll(".is-invalid").forEach(function (el) {
+    el.classList.remove("is-invalid");
+  });
+  form.querySelectorAll(".invalid-feedback").forEach(function (el) {
+    el.remove();
+  });
+  const banner = document.getElementById("c-error-banner");
+  if (banner) banner.remove();
+}
+function resetCreateHouseholdModal() {
+  clearCreateModalErrors();
+  const form = document.getElementById("formCreateHousehold");
+  if (form) {
+    form.querySelectorAll('input[type="text"], input[type="email"], input[type="date"]').forEach(function (el) {
+      el.value = "";
+    });
+    const moveIn = document.getElementById("c-move-in");
+    if (moveIn) moveIn.value = "{{ today_iso }}";
+    const hometown = document.getElementById("c-head-hometown");
+    if (hometown) hometown.value = "Hà Nội";
+    const aptType = document.getElementById("c-apt-type");
+    if (aptType) aptType.value = "STANDARD";
+    const gender = document.getElementById("c-head-gender");
+    if (gender) gender.value = "MALE";
+  }
+  const chk = document.getElementById("c-vacant-only");
+  if (chk) chk.checked = false;
+  toggleVacantOnlyMode(false);
+}
+function prefillVacantApt(num, floor, area, aptType) {
+  const chk = document.getElementById("c-vacant-only");
+  if (chk) chk.checked = false;
+  toggleVacantOnlyMode(false);
   document.getElementById("c-apt-num").value = num;
   document.getElementById("c-apt-floor").value = floor;
   document.getElementById("c-apt-area").value = String(area).replace(".", ",");
+  if (aptType) {
+    const typeSel = document.getElementById("c-apt-type");
+    if (typeSel) typeSel.value = aptType;
+  }
   document.getElementById("c-hh-code").value = "HK0" + num;
+}
+function openAssignHouseholdToApt(num, floor, area, aptType) {
+  resetCreateHouseholdModal();
+  prefillVacantApt(num, floor, area, aptType);
+  const titleEl = document.getElementById("c-modal-title");
+  if (titleEl) titleEl.textContent = "Thêm hộ gia đình vào Căn hộ " + num;
 }
 function toggleHhChangeFields(hhId, val) {
   document.getElementById("hh-moveout-" + hhId).classList.toggle("d-none", val !== "MOVE_OUT");
   document.getElementById("hh-changehead-" + hhId).classList.toggle("d-none", val !== "CHANGE_HEAD");
   document.getElementById("hh-split-" + hhId).classList.toggle("d-none", val !== "SPLIT");
 }
+
+document.addEventListener("DOMContentLoaded", function () {
+  const form = document.getElementById("formCreateHousehold");
+  if (form) {
+    // Khi người dùng bắt đầu sửa ô bị lỗi, tự động bỏ viền đỏ & dòng lỗi của ô đó
+    form.querySelectorAll("input, select").forEach(function (el) {
+      const clearFieldErr = function () {
+        if (!el.classList.contains("is-invalid")) return;
+        el.classList.remove("is-invalid");
+        const nextErr = el.parentElement && el.parentElement.querySelector(".invalid-feedback");
+        if (nextErr) nextErr.remove();
+      };
+      el.addEventListener("input", clearFieldErr);
+      el.addEventListener("change", clearFieldErr);
+    });
+  }
+
+  {% if reopen_create_modal %}
+  const modalEl = document.getElementById("modalCreateHousehold");
+  const chk = document.getElementById("c-vacant-only");
+  if (chk) toggleVacantOnlyMode(chk.checked);
+  if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+    const bsModal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+    bsModal.show();
+    modalEl.addEventListener("shown.bs.modal", function () {
+      const firstInvalid = modalEl.querySelector(".is-invalid");
+      if (firstInvalid) firstInvalid.focus();
+    }, { once: true });
+  }
+  {% endif %}
+});
 </script>
 {% endblock %}
