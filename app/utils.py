@@ -5,7 +5,7 @@ kiểm tra hợp lệ đầu vào theo SRS, CSRF helper, sinh mã giao dịch/bi
 đồng bộ Single Source of Truth, tạo URL VietQR và kết xuất Excel bằng openpyxl.
 """
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
 import os
@@ -18,7 +18,30 @@ from flask import current_app, jsonify, request, session
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+from sqlalchemy.exc import IntegrityError
 from werkzeug.utils import secure_filename
+
+# Múi giờ chuẩn Việt Nam (UTC+7)
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def now_vn() -> datetime:
+    """Trả về datetime hiện tại theo múi giờ Việt Nam (UTC+7)."""
+    return datetime.now(VN_TZ)
+
+
+def today_vn() -> date:
+    """Trả về ngày hiện tại theo múi giờ Việt Nam (UTC+7)."""
+    return now_vn().date()
+
+
+def to_vn_datetime(dt: datetime | None) -> datetime | None:
+    """Quy đổi datetime (naive UTC hoặc aware) sang múi giờ Việt Nam (UTC+7)."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(VN_TZ)
 
 from app.models import (
     CHANNEL_DIRECT,
@@ -93,11 +116,12 @@ def format_date_vn(d) -> str:
 
 
 def format_datetime_vn(dt) -> str:
-    """Định dạng ngày giờ theo chuẩn DD/MM/YYYY HH:mm."""
+    """Định dạng ngày giờ theo chuẩn DD/MM/YYYY HH:mm (tự động quy đổi UTC -> giờ Việt Nam UTC+7)."""
     if not dt:
         return ""
     if isinstance(dt, datetime):
-        return dt.strftime("%d/%m/%Y %H:%M")
+        vn_dt = to_vn_datetime(dt)
+        return vn_dt.strftime("%d/%m/%Y %H:%M")
     if isinstance(dt, date):
         return dt.strftime("%d/%m/%Y 00:00")
     return str(dt)
@@ -193,6 +217,16 @@ def validate_bank_ref_code(value: str) -> tuple[bool, str | None]:
     return True, None
 
 
+def validate_full_name(value: str) -> tuple[bool, str | None]:
+    """Kiểm tra Họ và tên (2–100 ký tự, chỉ gồm chữ cái tiếng Việt/Latin và khoảng trắng)."""
+    cleaned = " ".join((value or "").strip().split())
+    if len(cleaned) < 2 or len(cleaned) > 100:
+        return False, "Họ và tên phải có độ dài từ 2 đến 100 ký tự."
+    if not all(ch.isalpha() or ch == " " for ch in cleaned):
+        return False, "Họ và tên chỉ được chứa chữ cái và khoảng trắng, không chứa số hay ký tự đặc biệt."
+    return True, None
+
+
 def parse_date_vn(value: str) -> date | None:
     """Phân tích chuỗi ngày DD/MM/YYYY hoặc YYYY-MM-DD (input type=date) thành date."""
     v = (value or "").strip()
@@ -234,15 +268,26 @@ def validate_and_save_upload(file_storage, subdir: str = "proofs") -> tuple[str 
         max_mb = current_app.config.get("MAX_UPLOAD_MB", 5)
         return None, f"Dung lượng tệp vượt quá giới hạn tối đa {max_mb} MB."
 
+    # Kiểm tra chữ ký nhị phân (Magic Bytes) chống giả mạo đuôi tệp
+    header = file_storage.stream.read(16)
+    file_storage.stream.seek(0)
+    valid_magic = (
+        (ext in ("jpg", "jpeg") and header.startswith(b"\xff\xd8\xff"))
+        or (ext == "png" and header.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (ext == "pdf" and header.startswith(b"%PDF-"))
+    )
+    if not valid_magic:
+        return None, "Nội dung tệp không khớp định dạng JPG, PNG hoặc PDF hợp lệ."
+
     upload_root = current_app.config["UPLOAD_FOLDER"]
     target_dir = os.path.join(upload_root, subdir)
     os.makedirs(target_dir, exist_ok=True)
 
-    unique_name = f"{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}.{ext}"
+    unique_name = f"{now_vn().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}.{ext}"
     full_path = os.path.join(target_dir, unique_name)
     file_storage.save(full_path)
 
-    return f"uploads/{subdir}/{unique_name}", None
+    return f"{subdir}/{unique_name}", None
 
 
 # ==============================================================================
@@ -285,8 +330,8 @@ def generate_sequence_code(
     digits: int = 4,
     dt: datetime | None = None,
 ) -> str:
-    """Sinh mã định danh duy nhất theo tháng (vd: GD-202611-0001, BL-202611-0001, TB202611_001)."""
-    now = dt or datetime.now(timezone.utc)
+    """Sinh mã định danh duy nhất theo tháng giờ Việt Nam (vd: GD-202611-0001, BL-202611-0001, TB202611_001)."""
+    now = dt or now_vn()
     ym = now.strftime("%Y%m")
     base = f"{prefix}{ym}{sep}" if sep == "_" else f"{prefix}{sep}{ym}{sep}"
     col = getattr(model_cls, column_name)
@@ -409,62 +454,68 @@ def create_mandatory_payment(
         raise ValueError("Số tiền thanh toán tối thiểu là 1.000 VNĐ.")
 
     now = utc_now()
-    eff_date = payment_date or now.date()
+    eff_date = payment_date or today_vn()
     ref_dt = datetime(eff_date.year, eff_date.month, eff_date.day)
-    tx_code = generate_sequence_code(
-        "GD", Payment, "transaction_code", sep="-", digits=4, dt=ref_dt
-    )
-
     is_direct = channel == CHANNEL_DIRECT
     status = PAYMENT_CONFIRMED if is_direct else PAYMENT_PENDING
-    receipt_code = (
-        generate_sequence_code(
-            "BL", Payment, "receipt_code", sep="-", digits=4, dt=ref_dt
-        )
-        if is_direct
-        else None
-    )
 
-    try:
-        payment = Payment(
-            transaction_code=tx_code,
-            receipt_code=receipt_code,
-            household_id=int(household_id),
-            payment_type=PAYMENT_MANDATORY,
-            channel=channel,
-            fee_type_id=None,
-            amount=total_payment_amount,
-            payment_method=payment_method,
-            bank_ref_code=(bank_ref_code.strip() if bank_ref_code else None),
-            transfer_time=transfer_time,
-            payment_date=eff_date,
-            proof_file=proof_file,
-            notes=notes,
-            status=status,
-            submitted_by=int(submitted_by),
-            confirmed_by=int(confirmed_by or submitted_by) if is_direct else None,
-            confirmed_at=now if is_direct else None,
+    last_err = None
+    for _attempt in range(3):
+        tx_code = generate_sequence_code(
+            "GD", Payment, "transaction_code", sep="-", digits=4, dt=ref_dt
         )
-        db.session.add(payment)
-        db.session.flush()
-
-        for invoice, alloc_amt in validated_items:
-            db.session.add(
-                PaymentAllocation(
-                    payment=payment,
-                    invoice=invoice,
-                    allocated_amount=alloc_amt,
-                )
+        receipt_code = (
+            generate_sequence_code(
+                "BL", Payment, "receipt_code", sep="-", digits=4, dt=ref_dt
             )
-        db.session.flush()
+            if is_direct
+            else None
+        )
+        try:
+            payment = Payment(
+                transaction_code=tx_code,
+                receipt_code=receipt_code,
+                household_id=int(household_id),
+                payment_type=PAYMENT_MANDATORY,
+                channel=channel,
+                fee_type_id=None,
+                amount=total_payment_amount,
+                payment_method=payment_method,
+                bank_ref_code=(bank_ref_code.strip() if bank_ref_code else None),
+                transfer_time=transfer_time,
+                payment_date=eff_date,
+                proof_file=proof_file,
+                notes=notes,
+                status=status,
+                submitted_by=int(submitted_by),
+                confirmed_by=int(confirmed_by or submitted_by) if is_direct else None,
+                confirmed_at=now if is_direct else None,
+            )
+            db.session.add(payment)
+            db.session.flush()
 
-        if commit:
-            db.session.commit()
-        return payment
-    except Exception:
-        if commit:
+            for invoice, alloc_amt in validated_items:
+                db.session.add(
+                    PaymentAllocation(
+                        payment=payment,
+                        invoice=invoice,
+                        allocated_amount=alloc_amt,
+                    )
+                )
+            db.session.flush()
+
+            if commit:
+                db.session.commit()
+            return payment
+        except IntegrityError as exc:
+            last_err = exc
             db.session.rollback()
-        raise
+            continue
+        except Exception:
+            if commit:
+                db.session.rollback()
+            raise
+    raise last_err
 
 
 def build_vietqr_url(

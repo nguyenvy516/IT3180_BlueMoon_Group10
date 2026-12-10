@@ -22,6 +22,9 @@
   </div>
   <div class="card-body">
     <form method="get" action="{{ url_for('payments.reconcile_mandatory') }}" class="row g-2 align-items-end mb-3" data-no-loading>
+      <input type="hidden" name="apt" value="{{ filter_apt }}">
+      <input type="hidden" name="status" value="{{ filter_status }}">
+      {% if filter_period_id %}<input type="hidden" name="period_id" value="{{ filter_period_id }}">{% endif %}
       <div class="col-md-3">
         <label class="form-label small fw-medium mb-1">Kỳ thu phí</label>
         <select name="lookup_period_id" class="form-select form-select-sm">
@@ -101,6 +104,14 @@
   <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
     <h2 class="h6 fw-bold mb-0"><i class="bi bi-hourglass-split me-2 text-warning" aria-hidden="true"></i>Đối soát giao dịch thanh toán trực tuyến</h2>
     <form method="get" action="{{ url_for('payments.reconcile_mandatory') }}" class="d-flex flex-wrap gap-2" data-no-loading>
+      {% if lookup_period_id %}<input type="hidden" name="lookup_period_id" value="{{ lookup_period_id }}">{% endif %}
+      {% if lookup_apt %}<input type="hidden" name="lookup_apt" value="{{ lookup_apt }}">{% endif %}
+      <select name="period_id" class="form-select form-select-sm" style="width: 145px;">
+        <option value="">Tất cả các kỳ</option>
+        {% for p in periods %}
+        <option value="{{ p.id }}" {% if filter_period_id == p.id %}selected{% endif %}>Kỳ {{ p.display_name }}</option>
+        {% endfor %}
+      </select>
       <input type="text" name="apt" value="{{ filter_apt }}" class="form-control form-control-sm" style="width: 130px;" placeholder="Số căn hộ">
       <select name="status" class="form-select form-select-sm" style="width: 175px;">
         <option value="PENDING" {% if filter_status == 'PENDING' %}selected{% endif %}>Chờ BQT xác nhận</option>
@@ -185,7 +196,7 @@
           <div><strong>Thời điểm chuyển khoản:</strong> {{ p.transfer_time|datetime_vn if p.transfer_time else p.payment_date|date_vn }}</div>
           <div><strong>Ghi chú:</strong> {{ p.notes or 'Không có' }}</div>
           {% if p.proof_file %}
-          <div class="mt-2"><a href="{{ url_for('static', filename=p.proof_file) }}" target="_blank" class="fw-semibold">Xem tệp ảnh biên lai cư dân tải lên</a></div>
+          <div class="mt-2"><a href="{{ url_for('payments.view_proof', payment_id=p.id) }}" target="_blank" class="fw-semibold">Xem tệp ảnh biên lai cư dân tải lên</a></div>
           {% endif %}
           <hr class="my-2">
           <div><strong>Chi tiết đối chiếu từng kỳ:</strong></div>

@@ -15,6 +15,37 @@
 {% endblock %}
 
 {% block content %}
+<form method="get" action="{{ url_for('payments.notifications') }}" class="card bm-card mb-3" data-no-loading>
+  <div class="card-body py-2 px-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-4">
+        <label class="form-label small fw-medium mb-1">Tìm kiếm tiêu đề / mã thông báo</label>
+        <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Nhập từ khóa...">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Loại thông báo</label>
+        <select name="notif_type" class="form-select form-select-sm">
+          <option value="">Tất cả loại</option>
+          <option value="MANDATORY" {% if filter_type == 'MANDATORY' %}selected{% endif %}>Phí bắt buộc</option>
+          <option value="VOLUNTARY" {% if filter_type == 'VOLUNTARY' %}selected{% endif %}>Đóng góp tự nguyện</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Trạng thái đọc</label>
+        <select name="is_read" class="form-select form-select-sm">
+          <option value="">Tất cả</option>
+          <option value="unread" {% if filter_read == 'unread' %}selected{% endif %}>Chưa đọc</option>
+          <option value="read" {% if filter_read == 'read' %}selected{% endif %}>Đã đọc</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Lọc</button>
+        <a href="{{ url_for('payments.notifications') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+      </div>
+    </div>
+  </div>
+</form>
+
 <div class="card bm-card">
   <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
     <div>

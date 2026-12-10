@@ -30,7 +30,11 @@
           <h2 class="h6 fw-bold mb-0"><i class="bi bi-qr-code-scan me-2 text-success" aria-hidden="true"></i>Mã VietQR tiếp nhận đóng góp</h2>
         </div>
         <div class="card-body text-center">
-          <img id="vol-qr-img" src="{{ qr_url }}" alt="Mã VietQR quỹ tự nguyện" class="img-fluid border rounded p-2 mb-3" style="max-width: 220px;">
+          <img id="vol-qr-img" src="{{ qr_url }}" alt="Mã VietQR quỹ tự nguyện" class="img-fluid border rounded p-2 mb-3" style="max-width: 220px;"
+               onerror="this.classList.add('d-none'); document.getElementById('vol-qr-fallback').classList.remove('d-none');">
+          <div id="vol-qr-fallback" class="alert alert-warning small d-none mb-3">
+            Không tải được ảnh VietQR (kiểm tra kết nối mạng). Vui lòng chuyển khoản thủ công theo thông tin tài khoản BQT bên dưới.
+          </div>
           <div class="text-start small bg-light border rounded p-3">
             <div>Ngân hàng: <strong>{{ bank.bank_name }}</strong></div>
             <div>Số tài khoản: <strong class="text-primary">{{ bank.account_no }}</strong></div>
@@ -64,7 +68,7 @@
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-medium">Số tiền ủng hộ (VNĐ) <span class="text-danger">*</span></label>
-              <input type="number" name="amount" id="vol-amount" value="{{ default_sug }}" class="form-control form-control-sm {% if errors.get('amount') %}is-invalid{% endif %}" required>
+              <input type="number" name="amount" id="vol-amount" value="{{ form_data.amount or default_sug }}" class="form-control form-control-sm {% if errors.get('amount') %}is-invalid{% endif %}" required>
               <div class="d-flex flex-wrap gap-1 mt-1">
                 {% for amt in [100000, 200000, 500000, 1000000] %}
                 <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="setVolAmt({{ amt }})">{{ amt|vnd }}đ</button>
@@ -75,18 +79,18 @@
             <div class="col-md-6">
               <label class="form-label small fw-medium">Phương thức nộp <span class="text-danger">*</span></label>
               <select name="payment_method" class="form-select form-select-sm">
-                <option value="VIETQR">Quét mã VietQR</option>
-                <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
+                <option value="VIETQR" {% if form_data.payment_method == 'VIETQR' %}selected{% endif %}>Quét mã VietQR</option>
+                <option value="BANK_TRANSFER" {% if form_data.payment_method == 'BANK_TRANSFER' %}selected{% endif %}>Chuyển khoản ngân hàng</option>
               </select>
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-medium">Mã giao dịch ngân hàng <span class="text-danger">*</span></label>
-              <input type="text" name="bank_ref_code" class="form-control form-control-sm {% if errors.get('bank_ref_code') %}is-invalid{% endif %}" placeholder="VD: FT263150148920" required>
+              <input type="text" name="bank_ref_code" value="{{ form_data.bank_ref_code }}" class="form-control form-control-sm {% if errors.get('bank_ref_code') %}is-invalid{% endif %}" placeholder="VD: FT263150148920" required>
               {% if errors.get('bank_ref_code') %}<div class="invalid-feedback">{{ errors.get('bank_ref_code') }}</div>{% endif %}
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-medium">Thời điểm chuyển khoản <span class="text-danger">*</span></label>
-              <input type="datetime-local" name="transfer_time" value="{{ now_dt_local }}" class="form-control form-control-sm {% if errors.get('transfer_time') %}is-invalid{% endif %}" required>
+              <input type="datetime-local" name="transfer_time" value="{{ form_data.transfer_time or now_dt_local }}" class="form-control form-control-sm {% if errors.get('transfer_time') %}is-invalid{% endif %}" required>
               {% if errors.get('transfer_time') %}<div class="invalid-feedback">{{ errors.get('transfer_time') }}</div>{% endif %}
             </div>
             <div class="col-md-6">
@@ -96,7 +100,8 @@
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-medium">Lời nhắn gửi Ban quản trị</label>
-              <input type="text" name="notes" class="form-control form-control-sm" placeholder="VD: Gia đình căn hộ {{ apt_num }} ủng hộ">
+              <input type="text" name="notes" maxlength="255" value="{{ form_data.notes }}" class="form-control form-control-sm {% if errors.get('notes') %}is-invalid{% endif %}" placeholder="VD: Gia đình căn hộ {{ apt_num }} ủng hộ">
+              {% if errors.get('notes') %}<div class="invalid-feedback">{{ errors.get('notes') }}</div>{% endif %}
             </div>
           </div>
 

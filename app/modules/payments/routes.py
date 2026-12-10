@@ -1,14 +1,18 @@
 """Blueprint Thanh toán, Đóng góp & Đối soát — TV4 phụ trách (UC15–UC19)."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+import os
 from flask import (
     Blueprint,
+    abort,
     current_app,
     flash,
     g,
+    make_response,
     redirect,
     render_template,
     request,
+    send_from_directory,
     url_for,
 )
 from sqlalchemy import func
@@ -44,15 +48,19 @@ from app.models import (
     PAYMENT_VOLUNTARY,
     Payment,
     PaymentAllocation,
+    ROLE_BQT,
     db,
     utc_now,
 )
 from app.utils import (
+    VN_TZ,
     build_vietqr_url,
     create_mandatory_payment,
     format_vnd,
     generate_sequence_code,
+    now_vn,
     parse_date_vn,
+    today_vn,
     validate_and_save_upload,
     validate_bank_ref_code,
 )
@@ -89,14 +97,35 @@ def _bank_context() -> dict:
 @payments_bp.route("/notifications", methods=["GET"])
 @resident_required
 def notifications():
-    """Danh sách thông báo In-app của hộ gia đình hiện tại (cô lập theo household_id)."""
+    """Danh sách thông báo In-app của hộ gia đình hiện tại (có lọc loại, trạng thái đọc & tìm kiếm)."""
     hh_id = get_current_household_id()
-    items = (
-        Notification.query.filter_by(household_id=hh_id)
-        .order_by(Notification.created_at.desc())
-        .all()
+    filter_type = (request.args.get("notif_type") or "").strip()
+    filter_read = (request.args.get("is_read") or "").strip()
+    q = (request.args.get("q") or "").strip()
+
+    nq = Notification.query.filter_by(household_id=hh_id)
+    if filter_type in ("MANDATORY", "VOLUNTARY"):
+        nq = nq.filter(Notification.notif_type == filter_type)
+    if filter_read == "unread":
+        nq = nq.filter(Notification.is_read.is_(False))
+    elif filter_read == "read":
+        nq = nq.filter(Notification.is_read.is_(True))
+    if q:
+        like_q = f"%{q}%"
+        nq = nq.filter(
+            Notification.title.ilike(like_q)
+            | Notification.notif_code.ilike(like_q)
+            | Notification.content.ilike(like_q)
+        )
+
+    items = nq.order_by(Notification.created_at.desc()).all()
+    return render_template(
+        "payments/notifications.html",
+        notifications=items,
+        filter_type=filter_type,
+        filter_read=filter_read,
+        q=q,
     )
-    return render_template("payments/notifications.html", notifications=items)
 
 
 @payments_bp.route("/notifications/<int:notif_id>", methods=["GET"])
@@ -217,14 +246,34 @@ def pay_mandatory():
     bank = _bank_context()
     apt_num = hh.apartment.apartment_number
     errors: dict[str, str] = {}
+    default_now_local = now_vn().strftime("%Y-%m-%dT%H:%M")
+    default_amount = sum(inv.available_debt for inv in payable_invoices)
+    form_data = {
+        "invoice_ids": [inv.id for inv in payable_invoices],
+        "payment_method": METHOD_VIETQR,
+        "amount": str(default_amount),
+        "bank_ref_code": "",
+        "transfer_time": default_now_local,
+        "notes": "",
+    }
 
     if request.method == "POST":
         raw_ids = [int(x) for x in request.form.getlist("invoice_ids") if x.isdigit()]
         method = (request.form.get("payment_method") or METHOD_VIETQR).strip()
         raw_amount = (request.form.get("amount") or "").strip().replace(".", "").replace(",", "")
         bank_ref = (request.form.get("bank_ref_code") or "").strip()
-        transfer_dt = _parse_datetime_input(request.form.get("transfer_time") or "")
+        raw_transfer_time = (request.form.get("transfer_time") or "").strip()
+        transfer_dt = _parse_datetime_input(raw_transfer_time)
         notes = (request.form.get("notes") or "").strip()
+
+        form_data = {
+            "invoice_ids": raw_ids,
+            "payment_method": method,
+            "amount": raw_amount,
+            "bank_ref_code": bank_ref,
+            "transfer_time": raw_transfer_time or default_now_local,
+            "notes": notes,
+        }
 
         if not raw_ids:
             errors["invoice_ids"] = "Vui lòng chọn ít nhất một kỳ phí bắt buộc cần thanh toán."
@@ -245,9 +294,10 @@ def pay_mandatory():
         elif Payment.query.filter(func.upper(Payment.bank_ref_code) == bank_ref.upper()).first():
             errors["bank_ref_code"] = "Mã giao dịch ngân hàng này đã tồn tại trên hệ thống."
 
+        now_vn_naive = now_vn().replace(tzinfo=None)
         if not transfer_dt:
             errors["transfer_time"] = "Vui lòng nhập Thời điểm chuyển khoản hợp lệ."
-        elif transfer_dt > datetime.now():
+        elif transfer_dt > now_vn_naive:
             errors["transfer_time"] = "Thời điểm chuyển khoản không được lớn hơn thời điểm hiện tại."
 
         if len(notes) > 255:
@@ -272,7 +322,6 @@ def pay_mandatory():
                 errors["amount"] = f"Số tiền thanh toán vượt quá tổng dư nợ khả dụng ({format_vnd(total_avail)} VNĐ)."
 
         if not errors and selected_invs:
-            # Phân bổ theo thứ tự kỳ cũ -> kỳ mới
             rem_left = amount
             allocs: list[tuple[int, int]] = []
             for inv in selected_invs:
@@ -280,6 +329,7 @@ def pay_mandatory():
                 if take > 0:
                     allocs.append((inv.id, take))
                     rem_left -= take
+            transfer_utc = transfer_dt.replace(tzinfo=VN_TZ).astimezone(timezone.utc).replace(tzinfo=None)
             try:
                 pay = create_mandatory_payment(
                     household_id=hh.id,
@@ -289,7 +339,7 @@ def pay_mandatory():
                     channel=CHANNEL_ONLINE,
                     payment_date=transfer_dt.date(),
                     bank_ref_code=bank_ref,
-                    transfer_time=transfer_dt,
+                    transfer_time=transfer_utc,
                     proof_file=proof_path,
                     notes=notes or None,
                     commit=True,
@@ -303,7 +353,6 @@ def pay_mandatory():
                 db.session.rollback()
                 flash(str(exc), "danger")
 
-    default_amount = sum(inv.available_debt for inv in payable_invoices)
     default_periods = "-".join(inv.billing_period.period_code.replace("-", "") for inv in payable_invoices)
     add_info = f"{apt_num} TTP {default_periods or 'PHI'}"
     qr_url = build_vietqr_url(default_amount, add_info)
@@ -317,7 +366,8 @@ def pay_mandatory():
         add_info=add_info,
         qr_url=qr_url,
         errors=errors,
-        now_dt_local=datetime.now().strftime("%Y-%m-%dT%H:%M"),
+        form_data=form_data,
+        now_dt_local=default_now_local,
     )
 
 
@@ -336,14 +386,43 @@ def contribute_voluntary():
     bank = _bank_context()
     apt_num = hh.apartment.apartment_number
     errors: dict[str, str] = {}
+    default_now_local = now_vn().strftime("%Y-%m-%dT%H:%M")
+
+    preselect_id = request.args.get("fee_type_id", type=int) or (open_campaigns[0].id if open_campaigns else None)
+    default_sug = 200000
+    default_code = open_campaigns[0].code if open_campaigns else "QUY"
+    for c in open_campaigns:
+        if c.id == preselect_id:
+            default_sug = c.suggested_amount or 200000
+            default_code = c.code
+            break
+
+    form_data = {
+        "fee_type_id": preselect_id,
+        "amount": str(default_sug),
+        "payment_method": METHOD_VIETQR,
+        "bank_ref_code": "",
+        "transfer_time": default_now_local,
+        "notes": "",
+    }
 
     if request.method == "POST":
         fee_id = request.form.get("fee_type_id", type=int)
         raw_amount = (request.form.get("amount") or "").strip().replace(".", "").replace(",", "")
         method = (request.form.get("payment_method") or METHOD_VIETQR).strip()
         bank_ref = (request.form.get("bank_ref_code") or "").strip()
-        transfer_dt = _parse_datetime_input(request.form.get("transfer_time") or "")
+        raw_transfer_time = (request.form.get("transfer_time") or "").strip()
+        transfer_dt = _parse_datetime_input(raw_transfer_time)
         notes = (request.form.get("notes") or "").strip()
+
+        form_data = {
+            "fee_type_id": fee_id,
+            "amount": raw_amount,
+            "payment_method": method,
+            "bank_ref_code": bank_ref,
+            "transfer_time": raw_transfer_time or default_now_local,
+            "notes": notes,
+        }
 
         campaign = db.session.get(FeeType, fee_id) if fee_id else None
         if not campaign or campaign.fee_group != FEE_GROUP_VOLUNTARY or not campaign.is_effective_open:
@@ -366,10 +445,14 @@ def contribute_voluntary():
         elif Payment.query.filter(func.upper(Payment.bank_ref_code) == bank_ref.upper()).first():
             errors["bank_ref_code"] = "Mã giao dịch ngân hàng này đã tồn tại trên hệ thống."
 
+        now_vn_naive = now_vn().replace(tzinfo=None)
         if not transfer_dt:
             errors["transfer_time"] = "Vui lòng nhập Thời điểm chuyển khoản hợp lệ."
-        elif transfer_dt > datetime.now():
+        elif transfer_dt > now_vn_naive:
             errors["transfer_time"] = "Thời điểm chuyển khoản không được lớn hơn hiện tại."
+
+        if len(notes) > 255:
+            errors["notes"] = "Lời nhắn gửi Ban quản trị tối đa 255 ký tự."
 
         proof_path = None
         if not errors:
@@ -378,6 +461,7 @@ def contribute_voluntary():
                 errors["proof_file"] = upload_err
 
         if not errors and campaign:
+            transfer_utc = transfer_dt.replace(tzinfo=VN_TZ).astimezone(timezone.utc).replace(tzinfo=None)
             tx_code = generate_sequence_code("GDDG", Payment, "transaction_code", sep="-", digits=4)
             pay = Payment(
                 transaction_code=tx_code,
@@ -389,7 +473,7 @@ def contribute_voluntary():
                 amount=amount,
                 payment_method=method,
                 bank_ref_code=bank_ref,
-                transfer_time=transfer_dt,
+                transfer_time=transfer_utc,
                 payment_date=transfer_dt.date(),
                 proof_file=proof_path,
                 notes=notes or None,
@@ -404,28 +488,21 @@ def contribute_voluntary():
             )
             return redirect(url_for("payments.history"))
 
-    preselect_id = request.args.get("fee_type_id", type=int) or (open_campaigns[0].id if open_campaigns else None)
-    default_sug = 200000
-    default_code = open_campaigns[0].code if open_campaigns else "QUY"
-    for c in open_campaigns:
-        if c.id == preselect_id:
-            default_sug = c.suggested_amount or 200000
-            default_code = c.code
-            break
     add_info = f"{apt_num} UNGHO {default_code}"
     qr_url = build_vietqr_url(default_sug, add_info)
 
     return render_template(
         "payments/contribute_voluntary.html",
         open_campaigns=open_campaigns,
-        preselect_id=preselect_id,
+        preselect_id=form_data["fee_type_id"] or preselect_id,
         bank=bank,
         apt_num=apt_num,
         default_sug=default_sug,
         add_info=add_info,
         qr_url=qr_url,
         errors=errors,
-        now_dt_local=datetime.now().strftime("%Y-%m-%dT%H:%M"),
+        form_data=form_data,
+        now_dt_local=default_now_local,
     )
 
 
@@ -496,8 +573,38 @@ def receipt(payment_id: int):
     ensure_household_access(pay.household_id)
     if pay.status != PAYMENT_CONFIRMED:
         flash("Chỉ các giao dịch đã được xác nhận mới có biên lai điện tử.", "warning")
+        if g.current_user.role == ROLE_BQT:
+            target = (
+                "payments.reconcile_voluntary"
+                if pay.payment_type == PAYMENT_VOLUNTARY
+                else "payments.reconcile_mandatory"
+            )
+            return redirect(url_for(target))
         return redirect(url_for("payments.history"))
     return render_template("payments/receipt.html", payment=pay)
+
+
+@payments_bp.route("/proof/<int:payment_id>", methods=["GET"])
+@login_required
+def view_proof(payment_id: int):
+    """Phục vụ ảnh/PDF chứng từ chuyển khoản có kiểm tra quyền (chỉ BQT hoặc đúng chủ hộ)."""
+    pay = db.get_or_404(Payment, payment_id)
+    ensure_household_access(pay.household_id)
+    if not pay.proof_file:
+        abort(404)
+
+    rel_path = pay.proof_file.replace("\\", "/").lstrip("/")
+    if rel_path.startswith("uploads/"):
+        rel_path = rel_path[len("uploads/"):]
+
+    upload_root = current_app.config["UPLOAD_FOLDER"]
+    full_path = os.path.abspath(os.path.join(upload_root, rel_path))
+    if not full_path.startswith(os.path.abspath(upload_root)) or not os.path.isfile(full_path):
+        abort(404)
+
+    resp = make_response(send_from_directory(upload_root, rel_path))
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
 
 
 # ==============================================================================
@@ -554,7 +661,7 @@ def reconcile_mandatory():
         if not inv:
             flash("Không tìm thấy phiếu phải thu để ghi nhận.", "danger")
             return redirect(url_for("payments.reconcile_mandatory"))
-        if not col_date or col_date > date.today():
+        if not col_date or col_date > today_vn():
             flash("Ngày thu phải hợp lệ và không sau ngày hiện tại.", "danger")
             return redirect(
                 url_for(
@@ -595,6 +702,7 @@ def reconcile_mandatory():
     # Luồng 2: Danh sách giao dịch trực tuyến chờ đối soát
     filter_status = (request.args.get("status") or PAYMENT_PENDING).strip()
     filter_apt = (request.args.get("apt") or "").strip().upper()
+    filter_period_id = request.args.get("period_id", type=int)
     pq = (
         Payment.query.options(
             selectinload(Payment.household).selectinload(Household.apartment),
@@ -618,6 +726,12 @@ def reconcile_mandatory():
         pq = pq.filter(Payment.status == filter_status)
     if filter_apt:
         pq = pq.filter(func.upper(Apartment.apartment_number).like(f"%{filter_apt}%"))
+    if filter_period_id:
+        pq = pq.filter(
+            Payment.allocations.any(
+                PaymentAllocation.invoice.has(Invoice.billing_period_id == filter_period_id)
+            )
+        )
 
     if filter_status == PAYMENT_PENDING:
         payments_list = pq.order_by(Payment.created_at.asc()).all()
@@ -634,7 +748,8 @@ def reconcile_mandatory():
         payments=payments_list,
         filter_status=filter_status,
         filter_apt=filter_apt,
-        today_iso=date.today().isoformat(),
+        filter_period_id=filter_period_id,
+        today_iso=today_vn().isoformat(),
     )
 
 
@@ -699,7 +814,7 @@ def reject_mandatory(payment_id: int):
 def reconcile_voluntary():
     """BQT ghi nhận đóng góp tự nguyện trực tiếp tại văn phòng & đối soát đóng góp trực tuyến."""
     all_funds = FeeType.query.filter_by(fee_group=FEE_GROUP_VOLUNTARY).order_by(FeeType.id.desc()).all()
-    open_funds = [f for f in all_funds if f.status == FEE_STATUS_OPEN]
+    open_funds = [f for f in all_funds if f.is_effective_open]
 
     if request.method == "POST":
         fee_id = request.form.get("fee_type_id", type=int)
@@ -710,8 +825,12 @@ def reconcile_voluntary():
         notes = (request.form.get("notes") or "").strip()
 
         fund = db.session.get(FeeType, fee_id) if fee_id else None
-        if not fund or fund.fee_group != FEE_GROUP_VOLUNTARY or fund.status != FEE_STATUS_OPEN:
-            flash("Khoản đóng góp đã đóng hoặc không hợp lệ.", "danger")
+        if not fund or fund.fee_group != FEE_GROUP_VOLUNTARY or not fund.is_effective_open:
+            flash("Khoản đóng góp đã đóng, đã hết hạn tiếp nhận hoặc không hợp lệ.", "danger")
+            return redirect(url_for("payments.reconcile_voluntary"))
+
+        if len(notes) > 255:
+            flash("Ghi chú tối đa 255 ký tự.", "danger")
             return redirect(url_for("payments.reconcile_voluntary"))
 
         apt = Apartment.query.filter(
@@ -730,7 +849,7 @@ def reconcile_voluntary():
             flash("Số tiền đóng góp tối thiểu là 1.000 VNĐ.", "danger")
             return redirect(url_for("payments.reconcile_voluntary"))
 
-        if not col_date or col_date > date.today():
+        if not col_date or col_date > today_vn():
             flash("Ngày thu không hợp lệ hoặc sau ngày hiện tại.", "danger")
             return redirect(url_for("payments.reconcile_voluntary"))
 
@@ -792,7 +911,7 @@ def reconcile_voluntary():
         filter_status=filter_status,
         filter_fund=filter_fund,
         filter_apt=filter_apt,
-        today_iso=date.today().isoformat(),
+        today_iso=today_vn().isoformat(),
     )
 
 

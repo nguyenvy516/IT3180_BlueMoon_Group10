@@ -65,7 +65,7 @@
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-medium">Hạn nộp <span class="text-danger">*</span></label>
-          <input type="date" name="due_date" value="{{ today_iso }}" class="form-control form-control-sm" required>
+          <input type="date" name="due_date" value="{{ min_due_iso }}" min="{{ min_due_iso }}" class="form-control form-control-sm" required>
         </div>
 
         <div class="col-12 d-none" id="notif-manual-wrap">
@@ -82,15 +82,15 @@
 
         <div class="col-12">
           <label class="form-label small fw-medium">Tiêu đề thông báo <span class="text-danger">*</span></label>
-          <input type="text" name="title" class="form-control form-control-sm" value="Thông báo nộp phí vận hành chung cư BlueMoon" required>
+          <input type="text" name="title" maxlength="180" class="form-control form-control-sm" value="Thông báo nộp phí vận hành chung cư BlueMoon" required>
         </div>
         <div class="col-12">
           <label class="form-label small fw-medium">Thông tin tài khoản ngân hàng BQT <span class="text-danger">*</span></label>
-          <input type="text" name="bank_info" value="{{ default_bank }}" class="form-control form-control-sm" required>
+          <input type="text" name="bank_info" maxlength="250" value="{{ default_bank }}" class="form-control form-control-sm" required>
         </div>
         <div class="col-12">
           <label class="form-label small fw-medium">Ghi chú hướng dẫn bổ sung</label>
-          <textarea name="note" rows="2" class="form-control form-control-sm" placeholder="VD: Cú pháp chuyển khoản [Số căn hộ] TTP [ThángNăm]..."></textarea>
+          <textarea name="note" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="VD: Cú pháp chuyển khoản [Số căn hộ] TTP [ThángNăm]..."></textarea>
         </div>
       </div>
       <div class="mt-3">
@@ -104,41 +104,37 @@
 
 <div class="card bm-card">
   <div class="card-header bg-white border-bottom py-3">
-    <h3 class="h6 fw-bold mb-0">Nhật ký thông báo đã phát hành gần đây</h3>
+    <h3 class="h6 fw-bold mb-0">Nhật ký các đợt thông báo đã phát hành ({{ recent_batches|length }} đợt)</h3>
   </div>
   <div class="card-body p-0">
-    {% if recent_notifs %}
+    {% if recent_batches %}
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0 small">
         <thead>
           <tr>
-            <th class="text-col ps-3">Mã thông báo</th>
-            <th class="text-col">Căn hộ</th>
+            <th class="text-col ps-3">Mã đợt</th>
+            <th class="text-col">Kỳ / Quỹ áp dụng</th>
             <th class="text-col">Tiêu đề</th>
             <th class="text-col">Loại</th>
             <th class="center-col">Thời điểm gửi</th>
-            <th class="text-col">Trạng thái đọc</th>
+            <th class="center-col">Số hộ đã đọc</th>
             <th class="center-col pe-3">Bản in</th>
           </tr>
         </thead>
         <tbody>
-          {% for n in recent_notifs %}
+          {% for b in recent_batches %}
           <tr>
-            <td class="text-col ps-3"><code>{{ n.notif_code }}</code></td>
-            <td class="text-col fw-semibold">{{ n.household.apartment.apartment_number }}</td>
-            <td class="text-col">{{ n.title }}</td>
-            <td class="text-col">{{ n.notif_type|status_label }}</td>
-            <td class="center-col">{{ n.created_at|datetime_vn }}</td>
-            <td class="text-col">
-              {% if n.is_read %}
-                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Đã đọc</span>
-              {% else %}
-                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis">Chưa đọc</span>
-              {% endif %}
+            <td class="text-col ps-3"><code>{{ b.batch_code or b.notif_code }}</code></td>
+            <td class="text-col fw-semibold">{{ b.source_label }}</td>
+            <td class="text-col">{{ b.title }}</td>
+            <td class="text-col">{{ b.notif_type|status_label }}</td>
+            <td class="center-col">{{ b.created_at|datetime_vn }}</td>
+            <td class="center-col">
+              <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis">{{ b.read_count }} / {{ b.total_count }} hộ</span>
             </td>
             <td class="center-col pe-3">
-              {% if n.batch_code %}
-              <a href="{{ url_for('fees.print_notices', batch_code=n.batch_code) }}" target="_blank" class="btn btn-outline-secondary btn-sm">In đợt</a>
+              {% if b.batch_code %}
+              <a href="{{ url_for('fees.print_notices', batch_code=b.batch_code) }}" target="_blank" class="btn btn-outline-secondary btn-sm">In đợt</a>
               {% else %}—{% endif %}
             </td>
           </tr>
@@ -159,6 +155,16 @@ function toggleNotifSource() {
   const isMand = document.getElementById("notif-src-type").value === "MANDATORY";
   document.getElementById("notif-period-wrap").classList.toggle("d-none", !isMand);
   document.getElementById("notif-fund-wrap").classList.toggle("d-none", isMand);
+  const scopeSel = document.getElementById("notif-scope");
+  const debtOpt = scopeSel.querySelector('option[value="DEBT_ONLY"]');
+  if (debtOpt) {
+    debtOpt.disabled = !isMand;
+    debtOpt.hidden = !isMand;
+    if (!isMand && scopeSel.value === "DEBT_ONLY") {
+      scopeSel.value = "ALL";
+      toggleManualScope();
+    }
+  }
 }
 function toggleManualScope() {
   const isMan = document.getElementById("notif-scope").value === "MANUAL";

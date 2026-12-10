@@ -223,7 +223,7 @@ class User(db.Model):
     role = db.Column(db.String(20), nullable=False, index=True)
     full_name = db.Column(db.String(100), nullable=False)
     phone = db.Column(db.String(10), nullable=False)
-    email = db.Column(db.String(100), unique=True, nullable=False, index=True)
+    email = db.Column(db.String(100), unique=False, nullable=False, index=True)
 
     household_id = db.Column(
         db.Integer,
@@ -290,6 +290,13 @@ class User(db.Model):
             sqlite_where=text(
                 f"role = '{ROLE_RESIDENT}' AND is_active = 1 AND resident_id IS NOT NULL"
             ),
+        ),
+        # Email chỉ duy nhất trong nhóm tài khoản đang hoạt động (cho phép tái sử dụng sau tách hộ/vô hiệu hóa)
+        Index(
+            "uq_active_user_email",
+            text("lower(email)"),
+            unique=True,
+            sqlite_where=text("is_active = 1"),
         ),
     )
 
@@ -946,16 +953,20 @@ class FeeType(db.Model):
 
     @hybrid_property
     def is_effective_open(self) -> bool:
-        """Khoản thu/quỹ còn đang mở thu và chưa quá hạn kết thúc theo ngày hiện tại."""
+        """Khoản thu/quỹ còn đang mở thu và chưa quá hạn kết thúc theo ngày Việt Nam (UTC+7)."""
+        from datetime import timedelta
+        today_vn = (datetime.now(timezone.utc) + timedelta(hours=7)).date()
         return (
             self.status == FEE_STATUS_OPEN
             and self.end_date is not None
-            and self.end_date >= date.today()
+            and self.end_date >= today_vn
         )
 
     @is_effective_open.expression
     def is_effective_open(cls):
-        return and_(cls.status == FEE_STATUS_OPEN, cls.end_date >= date.today())
+        from datetime import timedelta
+        today_vn = (datetime.now(timezone.utc) + timedelta(hours=7)).date()
+        return and_(cls.status == FEE_STATUS_OPEN, cls.end_date >= today_vn)
 
     def __repr__(self) -> str:
         return f"<FeeType {self.code}: {self.name} ({self.fee_group})>"

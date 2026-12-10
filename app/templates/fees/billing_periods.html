@@ -109,7 +109,7 @@
             <td class="text-col">{{ r.head.full_name if r.head else '—' }}</td>
             <td class="num-col">{{ r.area|area }}</td>
             <td class="num-col">
-              {% for it in r.items %}
+              {% for it in r["items"] %}
                 {{ it.fee_type.name }}: <strong>{{ it.amount|vnd }}</strong>{% if not loop.last %}; {% endif %}
               {% endfor %}
             </td>

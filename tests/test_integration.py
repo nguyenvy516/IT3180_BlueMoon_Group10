@@ -495,6 +495,151 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
             ).count()
             self.assertEqual(still_active, 0)
 
+    def test_05_bugfix_regressions(self):
+        """Kiểm thử hồi quy toàn bộ các lỗi User & Admin vừa khắc phục (trừ Nhân khẩu)."""
+        from datetime import datetime, timedelta
+        from io import BytesIO
+        from app.models import Payment, PAYMENT_PENDING, User
+        from app.utils import format_datetime_vn, today_vn
+
+        # 1. Múi giờ VN (UTC+7): 01:00 UTC phải hiển thị 08:00 giờ VN
+        self.assertEqual(format_datetime_vn(datetime(2026, 12, 10, 1, 0)), "10/12/2026 08:00")
+
+        # 2. Đăng nhập BQT: Tính phí & Xem trước kỳ 12/2026 không được crash TypeError
+        self._login("bqt_admin")
+        with self.app.app_context():
+            mand_ids = [f.id for f in FeeType.query.filter_by(fee_group="MANDATORY", status="OPEN").all()]
+            pending_pay = Payment.query.filter_by(status=PAYMENT_PENDING).first()
+            pending_pay_id = pending_pay.id if pending_pay else None
+        token = self._get_csrf("/fees/billing-periods")
+        prev_res = self.client.post(
+            "/fees/billing-periods",
+            data={
+                "csrf_token": token,
+                "month": "12",
+                "year": "2026",
+                "due_date": "2026-12-20",
+                "fee_ids": [str(x) for x in mand_ids],
+            },
+        )
+        self.assertEqual(prev_res.status_code, 200)
+        self.assertIn("Bảng xem trước kỳ 12/2026", prev_res.get_data(as_text=True))
+
+        # 3. Chặn tạo khoản thu có ngày kết thúc trong quá khứ
+        yesterday = (today_vn() - timedelta(days=1)).isoformat()
+        token = self._get_csrf("/fees/categories")
+        past_fee = self.client.post(
+            "/fees/categories/create",
+            data={
+                "csrf_token": token,
+                "fee_group": "MANDATORY",
+                "name": "Phí dịch vụ đột xuất test",
+                "unit_price": "5000",
+                "start_date": yesterday,
+                "end_date": yesterday,
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("không được nằm trong quá khứ", past_fee.get_data(as_text=True))
+
+        # 4. Chặn gửi thông báo có hạn nộp <= ngày hôm nay
+        token = self._get_csrf("/fees/notifications/send")
+        past_due = self.client.post(
+            "/fees/notifications/send",
+            data={
+                "csrf_token": token,
+                "source_type": "MANDATORY",
+                "billing_period_id": "1",
+                "target_scope": "ALL",
+                "due_date": today_vn().isoformat(),
+                "title": "Thông báo test hạn quá khứ",
+                "bank_info": "STK 190388889999",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Hạn nộp thông báo phải lớn hơn ngày hiện tại", past_due.get_data(as_text=True))
+
+        # 5. Admin mở biên lai giao dịch chưa xác nhận không bị 403 Forbidden
+        if pending_pay_id:
+            rc_res = self.client.get(f"/payments/receipt/{pending_pay_id}", follow_redirects=True)
+            self.assertEqual(rc_res.status_code, 200)
+            self.assertIn("Chỉ các giao dịch đã được xác nhận", rc_res.get_data(as_text=True))
+
+        # 6. Validate profile BQT: chặn Họ tên dính ký tự rác & báo lỗi thiếu SĐT/Email rõ ràng
+        token = self._get_csrf("/auth/profile")
+        bad_prof = self.client.post(
+            "/auth/profile",
+            data={"csrf_token": token, "full_name": "A  !@#", "phone": "", "email": ""},
+        )
+        prof_html = bad_prof.get_data(as_text=True)
+        self.assertIn("chỉ được chứa chữ cái", prof_html)
+        self.assertIn("Vui lòng nhập Số điện thoại", prof_html)
+        self.assertIn("Vui lòng nhập địa chỉ Email", prof_html)
+
+        # 7. Đăng xuất BQT & kiểm tra Cư dân: upload chứng từ giả mạo bị chặn, chứng từ hợp lệ chỉ chủ hộ/BQT xem được
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("cudan_12a05")
+
+        token = self._get_csrf("/payments/voluntary")
+        with self.app.app_context():
+            fund_id = FeeType.query.filter_by(code="DG2026_VNN").first().id
+
+        # 7a. Tệp giả mạo .jpg (magic bytes là HTML) phải bị từ chối & giữ nguyên form_data
+        fake_res = self.client.post(
+            "/payments/voluntary",
+            data={
+                "csrf_token": token,
+                "fee_type_id": str(fund_id),
+                "amount": "150000",
+                "payment_method": "VIETQR",
+                "bank_ref_code": "FTREGTEST001",
+                "transfer_time": "2026-12-09T10:00",
+                "notes": "Giữ lại ghi chú khi lỗi",
+                "proof_file": (BytesIO(b"<html>bad</html>"), "fake.jpg"),
+            },
+            content_type="multipart/form-data",
+        )
+        fake_html = fake_res.get_data(as_text=True)
+        self.assertIn("Nội dung tệp không khớp định dạng", fake_html)
+        self.assertIn("FTREGTEST001", fake_html)
+        self.assertIn("Giữ lại ghi chú khi lỗi", fake_html)
+
+        # 7b. Tệp PNG hợp lệ lưu ngoài static và kiểm soát quyền truy cập qua /payments/proof/<id>
+        valid_png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+        ok_res = self.client.post(
+            "/payments/voluntary",
+            data={
+                "csrf_token": token,
+                "fee_type_id": str(fund_id),
+                "amount": "150000",
+                "payment_method": "VIETQR",
+                "bank_ref_code": "FTREGTEST002",
+                "transfer_time": "2026-12-09T10:00",
+                "proof_file": (BytesIO(valid_png), "receipt.png"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        self.assertIn("Chờ BQT xác nhận", ok_res.get_data(as_text=True))
+        with self.app.app_context():
+            pay_proof = Payment.query.filter_by(bank_ref_code="FTREGTEST002").first()
+            self.assertIsNotNone(pay_proof)
+            self.assertTrue(pay_proof.proof_file.startswith("proofs/"))
+            pay_proof_id = pay_proof.id
+
+        # Chủ hộ xem được chứng từ với X-Content-Type-Options: nosniff
+        own_proof = self.client.get(f"/payments/proof/{pay_proof_id}")
+        self.assertEqual(own_proof.status_code, 200)
+        self.assertEqual(own_proof.headers.get("X-Content-Type-Options"), "nosniff")
+
+        # Cư dân khác bị chặn 403
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("cudan_0601")
+        other_proof = self.client.get(f"/payments/proof/{pay_proof_id}")
+        self.assertEqual(other_proof.status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,7 @@ from flask import (
     url_for,
 )
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from app import limiter
 from app.decorators import login_required
@@ -33,12 +34,39 @@ from app.utils import (
     sync_contact_info,
     validate_cccd,
     validate_email,
+    validate_full_name,
     validate_password_strength,
     validate_phone,
     validate_username,
 )
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
+
+# Theo dõi số lần đăng nhập sai liên tiếp theo cặp (username_lower, ip) trong 15 phút (SRS Mục 4.1)
+_LOGIN_FAIL_WINDOW_SECONDS = 15 * 60
+_LOGIN_MAX_CONSECUTIVE_FAILS = 5
+_failed_login_tracker: dict[tuple[str, str], list[float]] = {}
+
+
+def _is_login_locked(username_val: str, remote_ip: str, now_ts: float) -> bool:
+    key = (username_val.lower(), remote_ip or "unknown")
+    attempts = [ts for ts in _failed_login_tracker.get(key, []) if now_ts - ts <= _LOGIN_FAIL_WINDOW_SECONDS]
+    if attempts:
+        _failed_login_tracker[key] = attempts
+    else:
+        _failed_login_tracker.pop(key, None)
+    return len(attempts) >= _LOGIN_MAX_CONSECUTIVE_FAILS
+
+
+def _record_login_failure(username_val: str, remote_ip: str, now_ts: float) -> None:
+    key = (username_val.lower(), remote_ip or "unknown")
+    attempts = [ts for ts in _failed_login_tracker.get(key, []) if now_ts - ts <= _LOGIN_FAIL_WINDOW_SECONDS]
+    attempts.append(now_ts)
+    _failed_login_tracker[key] = attempts
+
+
+def _clear_login_failures(username_val: str, remote_ip: str) -> None:
+    _failed_login_tracker.pop((username_val.lower(), remote_ip or "unknown"), None)
 
 
 def _safe_next_url(next_url: str | None) -> str | None:
@@ -49,7 +77,7 @@ def _safe_next_url(next_url: str | None) -> str | None:
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
-@limiter.limit("5 per 15 minutes", methods=["POST"])
+@limiter.limit("30 per 15 minutes", methods=["POST"])
 def login():
     """UC01: Đăng nhập hệ thống."""
     if getattr(g, "current_user", None) is not None:
@@ -62,30 +90,39 @@ def login():
     if request.method == "POST":
         username_val = (request.form.get("username") or "").strip()
         password_val = request.form.get("password") or ""
+        remote_ip = request.remote_addr or "unknown"
+        now_ts = datetime.now(timezone.utc).timestamp()
 
         if not username_val:
             errors["username"] = "Vui lòng nhập Tên đăng nhập."
         if not password_val:
             errors["password"] = "Vui lòng nhập Mật khẩu."
 
+        if not errors and _is_login_locked(username_val, remote_ip, now_ts):
+            errors["general"] = (
+                "Tài khoản tạm thời bị khóa do đăng nhập sai quá 5 lần liên tiếp. "
+                "Vui lòng thử lại sau 15 phút."
+            )
+
         if not errors:
             user = User.query.filter(
                 func.lower(User.username) == username_val.lower()
             ).first()
-            if user is None:
+            # Luôn kiểm tra mật khẩu trước để tránh lộ trạng thái tồn tại tài khoản (Account Enumeration)
+            if user is None or not user.check_password(password_val):
+                _record_login_failure(username_val, remote_ip, now_ts)
                 errors["general"] = "Tên đăng nhập hoặc mật khẩu không chính xác."
             elif not user.is_valid_session_user():
                 errors["general"] = (
                     "Tài khoản của bạn đã hết hiệu lực sử dụng "
                     "(hộ gia đình đã chuyển đi hoặc tài khoản bị vô hiệu hóa)."
                 )
-            elif not user.check_password(password_val):
-                errors["general"] = "Tên đăng nhập hoặc mật khẩu không chính xác."
             else:
+                _clear_login_failures(username_val, remote_ip)
                 session.clear()
                 session.permanent = True
                 session["user_id"] = user.id
-                session["last_activity"] = int(datetime.now(timezone.utc).timestamp())
+                session["last_activity"] = int(now_ts)
                 user.last_login_at = utc_now()
                 db.session.commit()
                 flash(f"Chào mừng {user.full_name} đã đăng nhập hệ thống.", "success")
@@ -109,6 +146,7 @@ def logout():
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
+@limiter.limit("10 per 15 minutes", methods=["POST"])
 def register():
     """UC02: Tự đăng ký tài khoản cư dân (đối chiếu Căn hộ + CCCD, kế thừa Họ tên & kích hoạt ngay)."""
     if getattr(g, "current_user", None) is not None:
@@ -191,8 +229,11 @@ def register():
                 errors["username"] = "Tên đăng nhập này đã tồn tại trong hệ thống."
 
         if "email" not in errors:
-            if User.query.filter(func.lower(User.email) == email.lower()).first():
-                errors["email"] = "Email này đã được sử dụng cho một tài khoản khác."
+            if User.query.filter(
+                func.lower(User.email) == email.lower(),
+                User.is_active.is_(True),
+            ).first():
+                errors["email"] = "Email này đã được sử dụng cho một tài khoản đang hoạt động khác."
 
         # Bước 8: Đối chiếu tự động Căn hộ -> Hộ đang cư trú -> Nhân khẩu (Thường trú / Tạm vắng) -> Chưa có TK hoạt động
         matched_household = None
@@ -253,12 +294,19 @@ def register():
                 phone=phone,
                 email=email,
             )
-            db.session.commit()
-            flash(
-                "Đăng ký và kích hoạt tài khoản thành công. Bạn có thể đăng nhập ngay.",
-                "success",
-            )
-            return redirect(url_for("auth.login"))
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                errors["username"] = (
+                    "Không thể tạo tài khoản do tên đăng nhập, email hoặc căn hộ vừa được đăng ký đồng thời. Vui lòng thử lại."
+                )
+            else:
+                flash(
+                    "Đăng ký và kích hoạt tài khoản thành công. Bạn có thể đăng nhập ngay.",
+                    "success",
+                )
+                return redirect(url_for("auth.login"))
 
     return render_template(
         "auth/register.html",
@@ -291,23 +339,36 @@ def profile():
         form_data = {"full_name": full_name, "phone": phone, "email": email}
 
         if user.role == ROLE_BQT:
-            if not full_name or len(full_name) < 2 or len(full_name) > 100 or not any(c.isalpha() for c in full_name):
-                errors["full_name"] = "Họ và tên phải từ 2–100 ký tự hợp lệ."
+            full_name = " ".join(full_name.split())
+            form_data["full_name"] = full_name
+            if not full_name:
+                errors["full_name"] = "Vui lòng nhập Họ và tên."
+            else:
+                ok_name, msg_name = validate_full_name(full_name)
+                if not ok_name:
+                    errors["full_name"] = msg_name
 
-        ok_phone, msg_phone = validate_phone(phone)
-        if not ok_phone:
-            errors["phone"] = msg_phone
-
-        ok_email, msg_email = validate_email(email)
-        if not ok_email:
-            errors["email"] = msg_email
+        if not phone:
+            errors["phone"] = "Vui lòng nhập Số điện thoại."
         else:
-            dup_email = User.query.filter(
-                func.lower(User.email) == email.lower(),
-                User.id != user.id,
-            ).first()
-            if dup_email is not None:
-                errors["email"] = "Email mới đã tồn tại trên một tài khoản khác trong hệ thống."
+            ok_phone, msg_phone = validate_phone(phone)
+            if not ok_phone:
+                errors["phone"] = msg_phone
+
+        if not email:
+            errors["email"] = "Vui lòng nhập địa chỉ Email."
+        else:
+            ok_email, msg_email = validate_email(email)
+            if not ok_email:
+                errors["email"] = msg_email
+            else:
+                dup_email = User.query.filter(
+                    func.lower(User.email) == email.lower(),
+                    User.is_active.is_(True),
+                    User.id != user.id,
+                ).first()
+                if dup_email is not None:
+                    errors["email"] = "Email mới đã tồn tại trên một tài khoản đang hoạt động khác."
 
         if not errors:
             sync_contact_info(

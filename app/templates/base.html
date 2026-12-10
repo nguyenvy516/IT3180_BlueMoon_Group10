@@ -309,6 +309,7 @@
             <li>
               <form method="post"
                     action="{{ url_for('auth.logout') }}"
+                    data-bypass-dirty
                     data-confirm-title="Xác nhận đăng xuất"
                     data-confirm-message="Bạn có chắc chắn muốn đăng xuất khỏi hệ thống không?"
                     data-confirm-btn="Xác nhận đăng xuất"
@@ -340,7 +341,7 @@
 {% else %}
 <!-- Khung độc lập cho màn hình Khách (Đăng nhập / Đăng ký) -->
 <main id="main-content" class="bm-auth-wrapper min-vh-100 d-flex flex-column justify-content-center py-4 px-3" tabindex="-1">
-  <div class="container" style="max-width: 460px;">
+  <div class="container" style="max-width: {% block auth_container_width %}460px{% endblock %};">
     {% block auth_content %}{% endblock %}
   </div>
 </main>

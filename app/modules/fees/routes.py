@@ -1,6 +1,6 @@
 """Blueprint Quản lý khoản thu & Thông báo thu phí — TV3 phụ trách (UC12–UC14)."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from flask import (
     Blueprint,
     current_app,
@@ -12,6 +12,7 @@ from flask import (
     url_for,
 )
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from app.decorators import bqt_required
@@ -44,17 +45,18 @@ from app.utils import (
     format_vnd,
     generate_sequence_code,
     parse_date_vn,
+    today_vn,
 )
 
 fees_bp = Blueprint("fees", __name__, url_prefix="/fees")
 
 
 def _validate_mandatory_price(subtype: str, name: str, unit_price: int) -> str | None:
-    low = (name or "").lower()
-    if subtype == FEE_SUBTYPE_SERVICE or "dịch vụ" in low:
+    """Kiểm tra khung đơn giá chặt chẽ theo phân loại subtype (không suy diễn nhầm từ tên khi subtype=OTHER)."""
+    if subtype == FEE_SUBTYPE_SERVICE:
         if unit_price < 2500 or unit_price > 16500:
             return "Đơn giá Phí dịch vụ chung cư phải từ 2.500 đến 16.500 đồng/m²/tháng."
-    elif subtype == FEE_SUBTYPE_MANAGEMENT or "quản lý" in low:
+    elif subtype == FEE_SUBTYPE_MANAGEMENT:
         if unit_price < 7000:
             return "Đơn giá Phí quản lý chung cư tối thiểu là 7.000 đồng/m²/tháng."
     elif unit_price <= 0:
@@ -63,6 +65,9 @@ def _validate_mandatory_price(subtype: str, name: str, unit_price: int) -> str |
 
 
 def _compute_period_preview(month: int, year: int, fee_ids: list[int], due_date: date):
+    if not (1 <= month <= 12) or not (2020 <= year <= 2100):
+        return None, "Tháng (1–12) hoặc Năm (2020–2100) của kỳ thu không hợp lệ."
+
     period_code = f"{year:04d}-{month:02d}"
     if BillingPeriod.query.filter_by(period_code=period_code).first():
         return None, f"Kỳ thu phí {month:02d}/{year} đã được chốt trước đó, không được phép lập trùng lặp."
@@ -73,7 +78,7 @@ def _compute_period_preview(month: int, year: int, fee_ids: list[int], due_date:
     fee_types = FeeType.query.filter(
         FeeType.id.in_(fee_ids),
         FeeType.fee_group == FEE_GROUP_MANDATORY,
-        FeeType.status == FEE_STATUS_OPEN,
+        FeeType.is_effective_open,
     ).order_by(FeeType.id.asc()).all()
     if not fee_types or len(fee_types) != len(set(fee_ids)):
         return None, "Vui lòng chọn ít nhất 01 khoản phí bắt buộc đang mở hợp lệ."
@@ -171,7 +176,7 @@ def categories():
         "fees/categories.html",
         mandatory_fees=mandatory_fees,
         voluntary_fees=voluntary_fees,
-        today_iso=date.today().isoformat(),
+        today_iso=today_vn().isoformat(),
     )
 
 
@@ -181,7 +186,9 @@ def create_category():
     """Thêm mới khoản phí bắt buộc hoặc đợt vận động đóng góp tự nguyện."""
     name = " ".join((request.form.get("name") or "").strip().split())
     fee_group = (request.form.get("fee_group") or "").strip()
-    subtype = (request.form.get("mandatory_subtype") or FEE_SUBTYPE_SERVICE).strip()
+    subtype = (request.form.get("mandatory_subtype") or FEE_SUBTYPE_OTHER).strip()
+    if subtype not in (FEE_SUBTYPE_SERVICE, FEE_SUBTYPE_MANAGEMENT, FEE_SUBTYPE_OTHER):
+        subtype = FEE_SUBTYPE_OTHER
     raw_unit = (request.form.get("unit_price") or "").strip().replace(".", "").replace(",", "")
     raw_sug = (request.form.get("suggested_amount") or "").strip().replace(".", "").replace(",", "")
     start_date = parse_date_vn(request.form.get("start_date") or "")
@@ -214,8 +221,11 @@ def create_category():
             except ValueError:
                 errs.append("Mức gợi ý tham khảo không hợp lệ.")
 
+    today = today_vn()
     if not start_date or not end_date or end_date < start_date:
         errs.append("Khoảng ngày hiệu lực không hợp lệ (Ngày kết thúc phải ≥ Ngày bắt đầu).")
+    elif end_date < today:
+        errs.append("Ngày kết thúc / Hạn thu không được nằm trong quá khứ (phải ≥ ngày hôm nay).")
     if len(description) > 500:
         errs.append("Mô tả tối đa 500 ký tự.")
 
@@ -248,7 +258,12 @@ def create_category():
         created_by=g.current_user.id,
     )
     db.session.add(ft)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("Không thể tạo khoản thu do trùng mã hoặc tên khoản thu đang mở. Vui lòng thử lại.", "danger")
+        return redirect(url_for("fees.categories"))
     flash(f"Đã thêm mới khoản thu '{name}' thành công.", "success")
     return redirect(url_for("fees.categories"))
 
@@ -315,7 +330,12 @@ def update_category(fee_id: int):
     ft.status = status
     ft.description = description or None
     ft.updated_by = g.current_user.id
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("Không thể cập nhật khoản thu do trùng tên với khoản thu đang mở khác.", "danger")
+        return redirect(url_for("fees.categories"))
     flash(f"Đã cập nhật khoản thu '{ft.name}' thành công (dữ liệu các kỳ đã chốt trước đó được bảo toàn).", "success")
     return redirect(url_for("fees.categories"))
 
@@ -352,8 +372,9 @@ def delete_category(fee_id: int):
 @bqt_required
 def billing_periods():
     """Xem các kỳ đã chốt, tính phí tự động theo diện tích m² và xem trước trước khi chốt."""
-    open_mandatory = FeeType.query.filter_by(
-        fee_group=FEE_GROUP_MANDATORY, status=FEE_STATUS_OPEN
+    open_mandatory = FeeType.query.filter(
+        FeeType.fee_group == FEE_GROUP_MANDATORY,
+        FeeType.is_effective_open,
     ).order_by(FeeType.id.asc()).all()
 
     periods = (
@@ -368,8 +389,9 @@ def billing_periods():
     )
 
     preview = None
-    sel_month = date.today().month
-    sel_year = date.today().year
+    today = today_vn()
+    sel_month = today.month
+    sel_year = today.year
     sel_due = date(sel_year, sel_month, 15).isoformat()
     sel_fee_ids = [f.id for f in open_mandatory]
 
@@ -381,7 +403,9 @@ def billing_periods():
         due_dt = parse_date_vn(due_raw)
         sel_fee_ids = [int(x) for x in request.form.getlist("fee_ids") if x.isdigit()]
 
-        if not due_dt:
+        if not (1 <= sel_month <= 12) or not (2020 <= sel_year <= 2100):
+            flash("Tháng (1–12) hoặc Năm (2020–2100) của kỳ thu không hợp lệ.", "danger")
+        elif not due_dt:
             flash("Vui lòng nhập Hạn thanh toán hợp lệ.", "danger")
         else:
             preview, err_msg = _compute_period_preview(sel_month, sel_year, sel_fee_ids, due_dt)
@@ -468,9 +492,12 @@ def commit_billing_period():
 @bqt_required
 def send_notifications():
     """Soạn và phát hành thông báo khoản thu In-app tới từng hộ gia đình kèm bản in phiếu báo phí."""
+    today = today_vn()
+    tomorrow = today + timedelta(days=1)
     periods = BillingPeriod.query.order_by(BillingPeriod.year.desc(), BillingPeriod.month.desc()).all()
-    open_voluntary = FeeType.query.filter_by(
-        fee_group=FEE_GROUP_VOLUNTARY, status=FEE_STATUS_OPEN
+    open_voluntary = FeeType.query.filter(
+        FeeType.fee_group == FEE_GROUP_VOLUNTARY,
+        FeeType.is_effective_open,
     ).order_by(FeeType.id.desc()).all()
     active_households = (
         Household.query.options(selectinload(Household.apartment), selectinload(Household.residents))
@@ -498,12 +525,18 @@ def send_notifications():
         note = (request.form.get("note") or "").strip()
 
         errs = []
-        if len(title) < 5 or len(title) > 200:
-            errs.append("Tiêu đề thông báo phải từ 5–200 ký tự.")
+        if len(title) < 5 or len(title) > 180:
+            errs.append("Tiêu đề thông báo phải từ 5–180 ký tự.")
         if not due_date:
             errs.append("Vui lòng nhập Hạn nộp hợp lệ.")
+        elif due_date <= today:
+            errs.append("Hạn nộp thông báo phải lớn hơn ngày hiện tại.")
         if not bank_info or len(bank_info) > 250:
             errs.append("Vui lòng nhập Thông tin tài khoản BQT (tối đa 250 ký tự).")
+        if len(note) > 1000:
+            errs.append("Ghi chú hướng dẫn tối đa 1.000 ký tự.")
+        if source_type == NOTIF_VOLUNTARY and target_scope == "DEBT_ONLY":
+            errs.append("Quỹ đóng góp tự nguyện không phát sinh công nợ, vui lòng chọn 'Tất cả hộ đang cư trú' hoặc 'Chọn thủ công'.")
         if target_scope == "MANUAL" and not manual_ids:
             errs.append("Vui lòng chọn ít nhất 01 hộ gia đình khi gửi thủ công.")
 
@@ -559,6 +592,7 @@ def send_notifications():
                     lines.append(f"Ghi chú: {note}")
 
                 ncode = generate_sequence_code("TB", Notification, "notif_code", sep="_", digits=3)
+                full_title = f"{title} – Căn hộ {hh.apartment.apartment_number}"[:200]
                 db.session.add(
                     Notification(
                         notif_code=ncode,
@@ -567,7 +601,7 @@ def send_notifications():
                         notif_type=NOTIF_MANDATORY,
                         billing_period_id=period.id,
                         fee_type_id=None,
-                        title=f"{title} – Căn hộ {hh.apartment.apartment_number}",
+                        title=full_title,
                         content="\n".join(lines),
                         due_date=due_date,
                         bank_info=bank_info,
@@ -578,8 +612,8 @@ def send_notifications():
                 created_count += 1
         else:
             ft = db.session.get(FeeType, fee_type_id) if fee_type_id else None
-            if not ft or ft.fee_group != FEE_GROUP_VOLUNTARY or ft.status != FEE_STATUS_OPEN:
-                flash("Vui lòng chọn Đợt đóng góp tự nguyện đang mở.", "danger")
+            if not ft or ft.fee_group != FEE_GROUP_VOLUNTARY or not ft.is_effective_open:
+                flash("Vui lòng chọn Đợt đóng góp tự nguyện đang mở và còn hạn tiếp nhận.", "danger")
                 return redirect(url_for("fees.send_notifications"))
 
             for hh in active_households:
@@ -610,7 +644,7 @@ def send_notifications():
                         notif_type=NOTIF_VOLUNTARY,
                         billing_period_id=None,
                         fee_type_id=ft.id,
-                        title=title,
+                        title=title[:200],
                         content="\n".join([x for x in lines if x]),
                         due_date=due_date,
                         bank_info=bank_info,
@@ -629,14 +663,41 @@ def send_notifications():
         flash(f"Đã phát hành thông báo khoản thu thành công tới {created_count} hộ gia đình.", "success")
         return redirect(url_for("fees.send_notifications", last_batch=batch_code))
 
-    recent_notifs = (
+    # Gom nhật ký theo từng đợt phát hành (không giới hạn 30 dòng phẳng để không mất các đợt cũ)
+    all_notifs = (
         Notification.query.options(
-            selectinload(Notification.household).selectinload(Household.apartment)
+            selectinload(Notification.household).selectinload(Household.apartment),
+            selectinload(Notification.billing_period),
+            selectinload(Notification.fee_type),
         )
         .order_by(Notification.id.desc())
-        .limit(30)
         .all()
     )
+    batches_map: dict[str, dict] = {}
+    for n in all_notifs:
+        key = n.batch_code or f"SINGLE_{n.id}"
+        if key not in batches_map:
+            source_label = (
+                f"Kỳ {n.billing_period.display_name}"
+                if n.billing_period
+                else (n.fee_type.name if n.fee_type else "Thông báo")
+            )
+            batches_map[key] = {
+                "batch_code": n.batch_code,
+                "notif_code": n.notif_code,
+                "title": n.title.split(" – Căn hộ ")[0],
+                "notif_type": n.notif_type,
+                "source_label": source_label,
+                "created_at": n.created_at,
+                "due_date": n.due_date,
+                "total_count": 0,
+                "read_count": 0,
+            }
+        batches_map[key]["total_count"] += 1
+        if n.is_read:
+            batches_map[key]["read_count"] += 1
+
+    recent_batches = list(batches_map.values())
 
     return render_template(
         "fees/send_notifications.html",
@@ -645,9 +706,10 @@ def send_notifications():
         active_households=active_households,
         preselect_period_id=preselect_period_id,
         default_bank=default_bank,
-        recent_notifs=recent_notifs,
+        recent_batches=recent_batches,
         last_batch=request.args.get("last_batch") or "",
-        today_iso=date.today().isoformat(),
+        today_iso=today.isoformat(),
+        min_due_iso=tomorrow.isoformat(),
     )
 
 

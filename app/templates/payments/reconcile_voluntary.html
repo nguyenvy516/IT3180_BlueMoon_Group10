@@ -51,7 +51,7 @@
           <input type="date" name="payment_date" value="{{ today_iso }}" max="{{ today_iso }}" class="form-control form-control-sm" required>
         </div>
         <div class="col-md-9">
-          <input type="text" name="notes" class="form-control form-control-sm" placeholder="Ghi chú thêm (không bắt buộc)...">
+          <input type="text" name="notes" maxlength="255" class="form-control form-control-sm" placeholder="Ghi chú thêm (không bắt buộc)...">
         </div>
         <div class="col-md-3">
           <button type="submit" class="btn btn-success btn-sm w-100">
@@ -153,7 +153,7 @@
           <div><strong>Phương thức &amp; Mã NH:</strong> {{ p.payment_method|status_label }} &bull; <code>{{ p.bank_ref_code or '—' }}</code></div>
           <div><strong>Lời nhắn:</strong> {{ p.notes or 'Không có' }}</div>
           {% if p.proof_file %}
-          <div class="mt-2"><a href="{{ url_for('static', filename=p.proof_file) }}" target="_blank" class="fw-semibold">Xem tệp ảnh biên lai cư dân tải lên</a></div>
+          <div class="mt-2"><a href="{{ url_for('payments.view_proof', payment_id=p.id) }}" target="_blank" class="fw-semibold">Xem tệp ảnh biên lai cư dân tải lên</a></div>
           {% endif %}
         </div>
         <div class="row g-3">

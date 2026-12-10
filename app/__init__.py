@@ -222,6 +222,15 @@ def _register_error_handlers(app: Flask) -> None:
             return api_error("Không tìm thấy tài nguyên yêu cầu.", 404)
         return render_template("errors/404.html"), 404
 
+    @app.errorhandler(413)
+    def handle_413(_err):
+        max_mb = app.config.get("MAX_UPLOAD_MB", 5)
+        msg = f"Dung lượng tệp tải lên vượt quá giới hạn tối đa {max_mb} MB. Vui lòng chọn tệp nhỏ hơn."
+        if _is_json():
+            return api_error(msg, 413)
+        flash(msg, "danger")
+        return redirect(request.referrer or url_for("dashboard"))
+
     @app.errorhandler(429)
     def handle_429(_err):
         msg = "Bạn đã thao tác quá số lần cho phép. Vui lòng thử lại sau 15 phút."
@@ -348,7 +357,7 @@ def _register_core_routes(app: Flask) -> None:
             latest_debt = max(0, latest_expected - latest_collected)
             recent_pending_payments = (
                 Payment.query.filter_by(status=PAYMENT_PENDING)
-                .order_by(Payment.created_at.desc())
+                .order_by(Payment.created_at.asc())
                 .limit(6)
                 .all()
             )
@@ -390,7 +399,9 @@ def _register_core_routes(app: Flask) -> None:
         pending_amount = sum(
             p.amount
             for p in Payment.query.filter_by(
-                household_id=household.id, status=PAYMENT_PENDING
+                household_id=household.id,
+                payment_type=PAYMENT_MANDATORY,
+                status=PAYMENT_PENDING,
             ).all()
         )
         confirmed_voluntary = sum(

@@ -42,7 +42,9 @@ from app.models import (
 from app.utils import (
     create_styled_workbook,
     format_percent,
+    format_period_vn,
     parse_date_vn,
+    today_vn,
 )
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/reports")
@@ -114,18 +116,29 @@ def household_status():
     for p in vol_query.all():
         vol_confirmed_map[p.household_id] = vol_confirmed_map.get(p.household_id, 0) + p.amount
 
+    # Chỉ đếm giao dịch PENDING phân bổ vào kỳ đang tra cứu (tránh lẫn kỳ khác/quỹ khác)
     pending_cnt_map: dict[int, int] = {}
-    for p in Payment.query.filter_by(status=PAYMENT_PENDING).all():
+    pending_for_period = (
+        Payment.query.join(PaymentAllocation, PaymentAllocation.payment_id == Payment.id)
+        .join(Invoice, PaymentAllocation.invoice_id == Invoice.id)
+        .filter(
+            Payment.status == PAYMENT_PENDING,
+            Invoice.billing_period_id == selected_period.id,
+        )
+        .distinct()
+        .all()
+    )
+    for p in pending_for_period:
         pending_cnt_map[p.household_id] = pending_cnt_map.get(p.household_id, 0) + 1
 
-    # Chi tiết đóng góp tự nguyện từng hộ cho modal chi tiết
+    # Chi tiết đóng góp tự nguyện từng hộ cho modal chi tiết (khớp bộ lọc quỹ nếu có)
+    all_vol_q = Payment.query.options(selectinload(Payment.fee_type)).filter_by(
+        payment_type=PAYMENT_VOLUNTARY
+    )
+    if fund_id:
+        all_vol_q = all_vol_q.filter_by(fee_type_id=fund_id)
     all_vol_by_hh: dict[int, list] = {}
-    for p in (
-        Payment.query.options(selectinload(Payment.fee_type))
-        .filter_by(payment_type=PAYMENT_VOLUNTARY)
-        .order_by(Payment.created_at.desc())
-        .all()
-    ):
+    for p in all_vol_q.order_by(Payment.created_at.desc()).all():
         all_vol_by_hh.setdefault(p.household_id, []).append(p)
 
     rows = []
@@ -214,13 +227,12 @@ def _compute_mandatory_stats(from_code: str, to_code: str, fee_type_id: int | No
         debtors = []
 
         for inv in p.invoices:
-            for it in inv.items:
-                structure_totals[it.fee_name_snapshot] = structure_totals.get(it.fee_name_snapshot, 0) + int(it.amount)
-
             if fee_type_id:
                 matched_items = [it for it in inv.items if it.fee_type_id == fee_type_id]
                 if not matched_items:
                     continue
+                for it in matched_items:
+                    structure_totals[it.fee_name_snapshot] = structure_totals.get(it.fee_name_snapshot, 0) + int(it.amount)
                 exp_val = sum(int(it.amount) for it in matched_items)
                 alloc_paid_map = inv.allocated_paid_by_fee_type()
                 col_val = alloc_paid_map.get(fee_type_id, 0)
@@ -231,6 +243,8 @@ def _compute_mandatory_stats(from_code: str, to_code: str, fee_type_id: int | No
                     else (INVOICE_PENDING if inv.pending_amount > 0 else (INVOICE_PARTIAL if col_val > 0 else INVOICE_UNPAID))
                 )
             else:
+                for it in inv.items:
+                    structure_totals[it.fee_name_snapshot] = structure_totals.get(it.fee_name_snapshot, 0) + int(it.amount)
                 exp_val = inv.total_amount
                 col_val = inv.paid_amount
                 rem_val = inv.remaining_debt
@@ -352,6 +366,10 @@ def export_mandatory_stats():
         return redirect(url_for("reports.mandatory_stats"))
 
     stats = _compute_mandatory_stats(from_code, to_code, fee_type_id)
+    if not stats["rows"]:
+        flash("Không có dữ liệu thống kê phù hợp để xuất tệp Excel.", "warning")
+        return redirect(url_for("reports.mandatory_stats"))
+
     headers = [
         "Kỳ thu phí",
         "Số hộ phải nộp",
@@ -393,7 +411,7 @@ def export_mandatory_stats():
     ])
 
     output = create_styled_workbook(
-        f"BÁO CÁO THỐNG KÊ TÌNH HÌNH THU PHÍ BẮT BUỘC ({from_code} – {to_code})",
+        f"BÁO CÁO THỐNG KÊ TÌNH HÌNH THU PHÍ BẮT BUỘC ({format_period_vn(from_code)} – {format_period_vn(to_code)})",
         headers,
         rows,
         col_alignments=aligns,
@@ -402,7 +420,7 @@ def export_mandatory_stats():
         output,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         as_attachment=True,
-        download_name=f"BlueMoon_ThongKePhiBatBuoc_{date.today().strftime('%Y%m%d')}.xlsx",
+        download_name=f"BlueMoon_ThongKePhiBatBuoc_{today_vn().strftime('%Y%m%d')}.xlsx",
     )
 
 
@@ -455,6 +473,7 @@ def _compute_voluntary_stats(selected_ids: list[int], from_dt: date | None, to_d
 
     camp_totals: dict[int, int] = {c.id: 0 for c in campaigns}
     camp_hhs: dict[int, set[int]] = {c.id: set() for c in campaigns}
+    camp_active_hhs: dict[int, set[int]] = {c.id: set() for c in campaigns}
     matrix_map: dict[int, dict] = {}
 
     for p in payments:
@@ -462,6 +481,8 @@ def _compute_voluntary_stats(selected_ids: list[int], from_dt: date | None, to_d
         hid = p.household_id
         camp_totals[cid] += p.amount
         camp_hhs[cid].add(hid)
+        if p.household and p.household.status == HOUSEHOLD_ACTIVE:
+            camp_active_hhs[cid].add(hid)
 
         if hid not in matrix_map:
             head = p.household.head_resident
@@ -478,9 +499,10 @@ def _compute_voluntary_stats(selected_ids: list[int], from_dt: date | None, to_d
     grand_total = 0
     for c in campaigns:
         p_cnt = len(camp_hhs[c.id])
+        active_p_cnt = len(camp_active_hhs[c.id])
         t_amt = camp_totals[c.id]
         grand_total += t_amt
-        rate = round((p_cnt / active_hh_count * 100.0), 1) if active_hh_count > 0 else 0.0
+        rate = min(100.0, round((active_p_cnt / active_hh_count * 100.0), 1)) if active_hh_count > 0 else 0.0
         avg = int(round(t_amt / p_cnt)) if p_cnt > 0 else 0
         summary_rows.append({
             "campaign": c,

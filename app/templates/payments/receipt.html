@@ -4,9 +4,14 @@
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 no-print">
-  <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.history.back()">
+  {% if current_user.role == ROLE_BQT %}
+    {% set back_url = url_for('payments.reconcile_voluntary') if payment.payment_type == 'VOLUNTARY' else url_for('payments.reconcile_mandatory') %}
+  {% else %}
+    {% set back_url = url_for('payments.history') %}
+  {% endif %}
+  <a href="{{ back_url }}" class="btn btn-outline-secondary btn-sm">
     <i class="bi bi-arrow-left me-1"></i>Quay lại
-  </button>
+  </a>
   <button type="button" class="btn btn-primary btn-sm" onclick="BlueMoon.printReport()">
     <i class="bi bi-printer me-1"></i>In / Lưu tệp PDF
   </button>
@@ -74,7 +79,21 @@
         </tr>
         <tr>
           <th class="bg-light">Trạng thái đối soát</th>
-          <td><span class="badge bg-success-subtle text-success-emphasis px-3 py-1 fw-bold">ĐÃ XÁC NHẬN THU ĐỦ</span></td>
+          <td>
+            {% if payment.payment_type == 'VOLUNTARY' %}
+              <span class="badge bg-success-subtle text-success-emphasis px-3 py-1 fw-bold">ĐÃ XÁC NHẬN ĐÓNG GÓP</span>
+            {% else %}
+              {% set ns = namespace(has_remaining=false) %}
+              {% for a in payment.allocations %}
+                {% if a.invoice.remaining_debt > 0 %}{% set ns.has_remaining = true %}{% endif %}
+              {% endfor %}
+              {% if ns.has_remaining %}
+                <span class="badge bg-info-subtle text-info-emphasis px-3 py-1 fw-bold">ĐÃ XÁC NHẬN THU (THANH TOÁN MỘT PHẦN)</span>
+              {% else %}
+                <span class="badge bg-success-subtle text-success-emphasis px-3 py-1 fw-bold">ĐÃ XÁC NHẬN THU ĐỦ</span>
+              {% endif %}
+            {% endif %}
+          </td>
         </tr>
       </tbody>
     </table>

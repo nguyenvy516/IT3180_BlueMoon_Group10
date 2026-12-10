@@ -96,15 +96,19 @@
             <td class="text-col">{{ p.payment_method|status_label }}</td>
             <td class="text-col">{{ render_status_badge(p.status) }}</td>
             <td class="center-col pe-3 text-nowrap">
-              {% if p.status == 'CONFIRMED' %}
-              <a href="{{ url_for('payments.receipt', payment_id=p.id) }}" target="_blank" class="btn btn-outline-primary btn-sm">
-                <i class="bi bi-printer me-1" aria-hidden="true"></i>In biên lai
-              </a>
-              {% elif p.proof_file %}
-              <a href="{{ url_for('static', filename=p.proof_file) }}" target="_blank" class="btn btn-outline-secondary btn-sm">Xem chứng từ</a>
-              {% else %}
-              <span class="text-muted">—</span>
-              {% endif %}
+              <div class="d-inline-flex gap-1">
+                {% if p.status == 'CONFIRMED' %}
+                <a href="{{ url_for('payments.receipt', payment_id=p.id) }}" target="_blank" class="btn btn-outline-primary btn-sm">
+                  <i class="bi bi-printer me-1" aria-hidden="true"></i>In biên lai
+                </a>
+                {% endif %}
+                {% if p.proof_file %}
+                <a href="{{ url_for('payments.view_proof', payment_id=p.id) }}" target="_blank" class="btn btn-outline-secondary btn-sm">Xem chứng từ</a>
+                {% endif %}
+                {% if p.status != 'CONFIRMED' and not p.proof_file %}
+                <span class="text-muted">—</span>
+                {% endif %}
+              </div>
             </td>
           </tr>
           {% endfor %}
