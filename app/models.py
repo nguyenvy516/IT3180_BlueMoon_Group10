@@ -1495,7 +1495,7 @@ class Notification(db.Model):
             name="ck_notifications_read_pair",
         ),
         CheckConstraint(
-            f"(notif_type = '{NOTIF_MANDATORY}' AND billing_period_id IS NOT NULL) OR "
+            f"(notif_type = '{NOTIF_MANDATORY}' AND billing_period_id IS NOT NULL AND fee_type_id IS NULL) OR "
             f"(notif_type = '{NOTIF_VOLUNTARY}' AND fee_type_id IS NOT NULL AND billing_period_id IS NULL)",
             name="ck_notifications_source_by_type",
         ),

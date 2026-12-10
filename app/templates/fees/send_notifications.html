@@ -18,79 +18,103 @@
 {% if last_batch %}
 <div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 small">
   <div><i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>Đợt thông báo <code>{{ last_batch }}</code> đã được phát hành tới Cổng thông tin Cư dân.</div>
-  <a href="{{ url_for('fees.print_notices', batch_code=last_batch) }}" target="_blank" class="btn btn-success btn-sm">
+  <a href="{{ url_for('fees.print_notices', batch_code=last_batch, period_id=last_period_id, fee_type_id=last_fee_id) }}" target="_blank" class="btn btn-success btn-sm">
     <i class="bi bi-printer me-1" aria-hidden="true"></i>In / Lưu Phiếu báo phí PDF
   </a>
 </div>
 {% endif %}
+
+{% set fd = form_data or {} %}
+{% set fe = form_errors or {} %}
+{% set cur_src = fd.get('source_type', 'MANDATORY') %}
+{% set cur_scope = fd.get('target_scope', 'ALL') %}
+{% set sel_hh_ids = fd.get('household_ids', []) %}
 
 <div class="card bm-card mb-4">
   <div class="card-header bg-white border-bottom py-3">
     <h2 class="h6 fw-bold mb-0"><i class="bi bi-megaphone me-2 text-primary" aria-hidden="true"></i>Soạn &amp; Phát hành thông báo khoản thu</h2>
   </div>
   <div class="card-body">
-    <form method="post" action="{{ url_for('fees.send_notifications') }}">
+    <form method="post" action="{{ url_for('fees.send_notifications') }}" id="formSendNotif" novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="row g-3">
         <div class="col-md-3">
           <label class="form-label small fw-medium">Nguồn khoản thu <span class="text-danger">*</span></label>
-          <select name="source_type" id="notif-src-type" class="form-select form-select-sm" onchange="toggleNotifSource()">
-            <option value="MANDATORY">Kỳ phí bắt buộc đã chốt</option>
-            <option value="VOLUNTARY">Đợt quỹ đóng góp đang mở</option>
+          <select name="source_type" id="notif-src-type" class="form-select form-select-sm {% if fe.get('source_type') %}is-invalid{% endif %}" onchange="toggleNotifSource()">
+            <option value="MANDATORY" {% if cur_src == 'MANDATORY' %}selected{% endif %}>Kỳ phí bắt buộc đã chốt</option>
+            <option value="VOLUNTARY" {% if cur_src == 'VOLUNTARY' %}selected{% endif %}>Đợt quỹ đóng góp đang mở</option>
           </select>
+          {% if fe.get('source_type') %}<div class="invalid-feedback d-block">{{ fe.get('source_type') }}</div>{% endif %}
         </div>
-        <div class="col-md-3" id="notif-period-wrap">
+        <div class="col-md-3 {% if cur_src != 'MANDATORY' %}d-none{% endif %}" id="notif-period-wrap">
           <label class="form-label small fw-medium">Chọn kỳ thu phí <span class="text-danger">*</span></label>
-          <select name="billing_period_id" class="form-select form-select-sm">
-            {% for p in periods %}
-            <option value="{{ p.id }}" {% if preselect_period_id == p.id %}selected{% endif %}>Kỳ {{ p.display_name }}</option>
-            {% endfor %}
+          <select name="billing_period_id" class="form-select form-select-sm {% if fe.get('billing_period_id') %}is-invalid{% endif %}">
+            {% if periods %}
+              {% for p in periods %}
+              <option value="{{ p.id }}" {% if (fd.get('billing_period_id') or preselect_period_id) == p.id %}selected{% endif %}>Kỳ {{ p.display_name }}</option>
+              {% endfor %}
+            {% else %}
+              <option value="">— Chưa có kỳ thu phí nào —</option>
+            {% endif %}
           </select>
+          {% if fe.get('billing_period_id') %}<div class="invalid-feedback d-block">{{ fe.get('billing_period_id') }}</div>{% endif %}
         </div>
-        <div class="col-md-3 d-none" id="notif-fund-wrap">
+        <div class="col-md-3 {% if cur_src == 'MANDATORY' %}d-none{% endif %}" id="notif-fund-wrap">
           <label class="form-label small fw-medium">Chọn quỹ đóng góp <span class="text-danger">*</span></label>
-          <select name="fee_type_id" class="form-select form-select-sm">
-            {% for v in open_voluntary %}
-            <option value="{{ v.id }}">{{ v.name }}</option>
-            {% endfor %}
+          <select name="fee_type_id" class="form-select form-select-sm {% if fe.get('fee_type_id') %}is-invalid{% endif %}">
+            {% if open_voluntary %}
+              {% for v in open_voluntary %}
+              <option value="{{ v.id }}" {% if fd.get('fee_type_id') == v.id %}selected{% endif %}>{{ v.name }}</option>
+              {% endfor %}
+            {% else %}
+              <option value="">— Hiện chưa có quỹ đang mở —</option>
+            {% endif %}
           </select>
+          {% if fe.get('fee_type_id') %}<div class="invalid-feedback d-block">{{ fe.get('fee_type_id') }}</div>{% endif %}
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-medium">Phạm vi hộ nhận <span class="text-danger">*</span></label>
-          <select name="target_scope" id="notif-scope" class="form-select form-select-sm" onchange="toggleManualScope()">
-            <option value="ALL">Tất cả hộ đang cư trú</option>
-            <option value="DEBT_ONLY">Chỉ các hộ còn nợ phí</option>
-            <option value="MANUAL">Chọn thủ công</option>
+          <select name="target_scope" id="notif-scope" class="form-select form-select-sm {% if fe.get('target_scope') %}is-invalid{% endif %}" onchange="toggleManualScope()">
+            <option value="ALL" {% if cur_scope == 'ALL' %}selected{% endif %}>Tất cả hộ đang cư trú</option>
+            <option value="DEBT_ONLY" {% if cur_scope == 'DEBT_ONLY' %}selected{% endif %} {% if cur_src != 'MANDATORY' %}disabled hidden{% endif %}>Chỉ các hộ còn nợ phí</option>
+            <option value="MANUAL" {% if cur_scope == 'MANUAL' %}selected{% endif %}>Chọn thủ công</option>
           </select>
+          {% if fe.get('target_scope') %}<div class="invalid-feedback d-block">{{ fe.get('target_scope') }}</div>{% endif %}
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-medium">Hạn nộp <span class="text-danger">*</span></label>
-          <input type="date" name="due_date" value="{{ min_due_iso }}" min="{{ min_due_iso }}" class="form-control form-control-sm" required>
+          <input type="date" name="due_date" value="{{ fd.get('due_date') or default_due_iso or min_due_iso }}" min="{{ min_due_iso }}" class="form-control form-control-sm {% if fe.get('due_date') %}is-invalid{% endif %}" required>
+          {% if fe.get('due_date') %}<div class="invalid-feedback d-block">{{ fe.get('due_date') }}</div>{% endif %}
         </div>
 
-        <div class="col-12 d-none" id="notif-manual-wrap">
+        <div class="col-12 {% if cur_scope != 'MANUAL' %}d-none{% endif %}" id="notif-manual-wrap">
           <label class="form-label small fw-medium">Chọn các hộ gia đình nhận thông báo <span class="text-danger">*</span></label>
-          <div class="p-2 border rounded bg-light d-flex flex-wrap gap-3 small">
+          <div class="p-2 border rounded bg-light d-flex flex-wrap gap-3 small {% if fe.get('household_ids') %}border-danger{% endif %}">
             {% for hh in active_households %}
             <div class="form-check mb-0">
-              <input class="form-check-input" type="checkbox" name="household_ids" value="{{ hh.id }}" id="nhh{{ hh.id }}">
+              <input class="form-check-input" type="checkbox" name="household_ids" value="{{ hh.id }}" id="nhh{{ hh.id }}"
+                     {% if hh.id in sel_hh_ids %}checked{% endif %}>
               <label class="form-check-label" for="nhh{{ hh.id }}">Căn {{ hh.apartment.apartment_number }}</label>
             </div>
             {% endfor %}
           </div>
+          {% if fe.get('household_ids') %}<div class="invalid-feedback d-block">{{ fe.get('household_ids') }}</div>{% endif %}
         </div>
 
         <div class="col-12">
           <label class="form-label small fw-medium">Tiêu đề thông báo <span class="text-danger">*</span></label>
-          <input type="text" name="title" maxlength="180" class="form-control form-control-sm" value="Thông báo nộp phí vận hành chung cư BlueMoon" required>
+          <input type="text" name="title" id="notif-title" maxlength="180" class="form-control form-control-sm {% if fe.get('title') %}is-invalid{% endif %}" value="{{ fd.get('title') or 'Thông báo nộp phí vận hành chung cư BlueMoon' }}" required>
+          {% if fe.get('title') %}<div class="invalid-feedback d-block">{{ fe.get('title') }}</div>{% endif %}
         </div>
         <div class="col-12">
           <label class="form-label small fw-medium">Thông tin tài khoản ngân hàng BQT <span class="text-danger">*</span></label>
-          <input type="text" name="bank_info" maxlength="250" value="{{ default_bank }}" class="form-control form-control-sm" required>
+          <input type="text" name="bank_info" maxlength="250" value="{{ fd.get('bank_info') or default_bank }}" class="form-control form-control-sm {% if fe.get('bank_info') %}is-invalid{% endif %}" required>
+          {% if fe.get('bank_info') %}<div class="invalid-feedback d-block">{{ fe.get('bank_info') }}</div>{% endif %}
         </div>
         <div class="col-12">
           <label class="form-label small fw-medium">Ghi chú hướng dẫn bổ sung</label>
-          <textarea name="note" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="VD: Cú pháp chuyển khoản [Số căn hộ] TTP [ThángNăm]..."></textarea>
+          <textarea name="note" rows="2" maxlength="1000" class="form-control form-control-sm {% if fe.get('note') %}is-invalid{% endif %}" placeholder="VD: Cú pháp chuyển khoản [Số căn hộ] TTP [ThángNăm]...">{{ fd.get('note', '') }}</textarea>
+          {% if fe.get('note') %}<div class="invalid-feedback d-block">{{ fe.get('note') }}</div>{% endif %}
         </div>
       </div>
       <div class="mt-3">
@@ -103,8 +127,20 @@
 </div>
 
 <div class="card bm-card">
-  <div class="card-header bg-white border-bottom py-3">
-    <h3 class="h6 fw-bold mb-0">Nhật ký các đợt thông báo đã phát hành ({{ recent_batches|length }} đợt)</h3>
+  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <h3 class="h6 fw-bold mb-0">Nhật ký các đợt thông báo đã phát hành ({{ total_batches }} đợt)</h3>
+    <form method="get" action="{{ url_for('fees.send_notifications') }}" class="d-flex flex-wrap gap-2" data-no-loading>
+      <select name="notif_type" class="form-select form-select-sm" style="width: 170px;">
+        <option value="">Tất cả loại thông báo</option>
+        <option value="MANDATORY" {% if filter_type == 'MANDATORY' %}selected{% endif %}>Phí bắt buộc</option>
+        <option value="VOLUNTARY" {% if filter_type == 'VOLUNTARY' %}selected{% endif %}>Đóng góp tự nguyện</option>
+      </select>
+      <input type="search" name="q" value="{{ filter_q }}" class="form-control form-control-sm" style="width: 210px;" placeholder="Tìm mã đợt, kỳ, tiêu đề...">
+      <button type="submit" class="btn btn-outline-primary btn-sm">Lọc</button>
+      {% if filter_type or filter_q %}
+      <a href="{{ url_for('fees.send_notifications') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+      {% endif %}
+    </form>
   </div>
   <div class="card-body p-0">
     {% if recent_batches %}
@@ -134,7 +170,9 @@
             </td>
             <td class="center-col pe-3">
               {% if b.batch_code %}
-              <a href="{{ url_for('fees.print_notices', batch_code=b.batch_code) }}" target="_blank" class="btn btn-outline-secondary btn-sm">In đợt</a>
+              <a href="{{ url_for('fees.print_notices', batch_code=b.batch_code, period_id=b.billing_period_id, fee_type_id=b.fee_type_id) }}" target="_blank" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-printer me-1" aria-hidden="true"></i>In đợt
+              </a>
               {% else %}—{% endif %}
             </td>
           </tr>
@@ -142,8 +180,28 @@
         </tbody>
       </table>
     </div>
+    {% if total_pages > 1 %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-top small">
+      <span class="text-muted">Trang {{ page }} / {{ total_pages }} ({{ total_batches }} đợt phát hành)</span>
+      <nav aria-label="Phân trang nhật ký thông báo">
+        <ul class="pagination pagination-sm mb-0">
+          <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('fees.send_notifications', page=page-1, notif_type=filter_type or None, q=filter_q or None) }}">Trước</a>
+          </li>
+          {% for pno in range(1, total_pages + 1) %}
+          <li class="page-item {% if pno == page %}active{% endif %}">
+            <a class="page-link" href="{{ url_for('fees.send_notifications', page=pno, notif_type=filter_type or None, q=filter_q or None) }}">{{ pno }}</a>
+          </li>
+          {% endfor %}
+          <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('fees.send_notifications', page=page+1, notif_type=filter_type or None, q=filter_q or None) }}">Sau</a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+    {% endif %}
     {% else %}
-      {{ render_empty_state("Chưa có thông báo nào được phát hành", "", icon="bi-megaphone") }}
+      {{ render_empty_state("Chưa có thông báo nào phù hợp", "", icon="bi-megaphone") }}
     {% endif %}
   </div>
 </div>
@@ -155,6 +213,16 @@ function toggleNotifSource() {
   const isMand = document.getElementById("notif-src-type").value === "MANDATORY";
   document.getElementById("notif-period-wrap").classList.toggle("d-none", !isMand);
   document.getElementById("notif-fund-wrap").classList.toggle("d-none", isMand);
+  const titleEl = document.getElementById("notif-title");
+  const defaultMand = "Thông báo nộp phí vận hành chung cư BlueMoon";
+  const defaultVol = "Thông báo đợt vận động đóng góp tự nguyện chung cư BlueMoon";
+  if (titleEl) {
+    if (!isMand && titleEl.value.trim() === defaultMand) {
+      titleEl.value = defaultVol;
+    } else if (isMand && titleEl.value.trim() === defaultVol) {
+      titleEl.value = defaultMand;
+    }
+  }
   const scopeSel = document.getElementById("notif-scope");
   const debtOpt = scopeSel.querySelector('option[value="DEBT_ONLY"]');
   if (debtOpt) {
@@ -170,5 +238,19 @@ function toggleManualScope() {
   const isMan = document.getElementById("notif-scope").value === "MANUAL";
   document.getElementById("notif-manual-wrap").classList.toggle("d-none", !isMan);
 }
+document.addEventListener("DOMContentLoaded", function () {
+  const form = document.getElementById("formSendNotif");
+  if (!form) return;
+  form.querySelectorAll("input, select, textarea").forEach(function (el) {
+    const clearErr = function () {
+      if (!el.classList.contains("is-invalid")) return;
+      el.classList.remove("is-invalid");
+      const fb = el.parentElement && el.parentElement.querySelector(".invalid-feedback");
+      if (fb) fb.remove();
+    };
+    el.addEventListener("input", clearErr);
+    el.addEventListener("change", clearErr);
+  });
+});
 </script>
 {% endblock %}

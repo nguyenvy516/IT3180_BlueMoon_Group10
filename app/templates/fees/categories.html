@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import render_status_badge, render_empty_state %}
+{% from "macros.html" import render_kpi_card, render_status_badge, render_empty_state %}
 
 {% block title %}Danh mục khoản thu{% endblock %}
 {% block page_title %}Danh mục khoản thu{% endblock %}
@@ -15,22 +15,86 @@
 {% endblock %}
 
 {% block content %}
+{% if last_batch %}
+<div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 small mb-3">
+  <div>
+    <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+    Đợt thông báo <code>{{ last_batch }}</code> đã được phát hành tới Cổng thông tin Cư dân.
+  </div>
+  <a href="{{ url_for('fees.print_notices', batch_code=last_batch) }}" target="_blank" class="btn btn-success btn-sm">
+    <i class="bi bi-printer me-1" aria-hidden="true"></i>In / Lưu Phiếu báo phí PDF
+  </a>
+</div>
+{% endif %}
+
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
   <div>
     <h2 class="h5 fw-bold mb-1">Danh mục Khoản thu &amp; Quỹ vận động</h2>
-    <p class="text-muted small mb-0">Phân tách rõ 3 nhóm: Phí bắt buộc định kỳ theo diện tích (m²), Đợt Đóng góp tự nguyện và Phí khác tính theo hộ/tháng</p>
+    <p class="text-muted small mb-0">Cấu hình đơn giá Phí bắt buộc theo diện tích (m²) và quản lý các đợt Đóng góp tự nguyện</p>
   </div>
-  <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalAddFee">
-    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm mới khoản thu
-  </button>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('fees.billing_periods') }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>Lập kỳ phí bắt buộc
+    </a>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalAddFee">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm đợt đóng góp mới
+    </button>
+  </div>
+</div>
+
+<!-- Tổng quan nhanh -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-md-4">
+    {{ render_kpi_card(
+      "Tổng đơn giá phí bắt buộc",
+      (mandatory_total_rate|vnd) ~ " đ/m²",
+      subtitle=mandatory_open_count ~ " khoản phí đang áp dụng cho kỳ mới",
+      icon="bi-shield-check",
+      tone="primary"
+    ) }}
+  </div>
+  <div class="col-12 col-md-4">
+    {{ render_kpi_card(
+      "Đợt đóng góp đang mở",
+      open_voluntary_count ~ " quỹ",
+      subtitle="Hiển thị trực tiếp trên Cổng Cư dân",
+      icon="bi-heart-fill",
+      tone="success"
+    ) }}
+  </div>
+  <div class="col-12 col-md-4">
+    {{ render_kpi_card(
+      "Đợt đã đóng / hết hiệu lực",
+      closed_voluntary_count ~ " quỹ",
+      subtitle="Được lưu vết lịch sử, không xóa dữ liệu đã thu",
+      icon="bi-archive",
+      tone="secondary"
+    ) }}
+  </div>
+</div>
+
+<!-- Hướng dẫn quy trình v1 -->
+<div class="alert alert-light border small d-flex align-items-start gap-2 mb-4">
+  <i class="bi bi-info-circle-fill text-primary mt-1" aria-hidden="true"></i>
+  <div>
+    <strong>Quy trình áp dụng:</strong>
+    (1) <em>Phí bắt buộc định kỳ</em> (Dịch vụ &amp; Quản lý) chỉ cập nhật đơn giá tại đây, sau đó vào mục
+    <a href="{{ url_for('fees.billing_periods') }}" class="fw-semibold text-decoration-none">Lập kỳ phí bắt buộc</a>
+    để tính phí theo m² và phát hành xuống từng căn hộ.
+    (2) <em>Đợt Đóng góp tự nguyện</em> khi tạo mới sẽ mở ngay trên Cổng Cư dân và tự động gửi thông báo tới các hộ.
+    Các loại phí bắt buộc theo tháng khác (tiền điện, tiền gửi xe...) sẽ được tích hợp tự động ở phiên bản v2.
+  </div>
 </div>
 
 <!-- Nhóm 1: Phí bắt buộc -->
 <div class="card bm-card mb-4">
-  <div class="card-header bg-white border-bottom py-3">
+  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
     <h3 class="h6 fw-bold mb-0 text-primary">
       <i class="bi bi-shield-check me-2" aria-hidden="true"></i>Nhóm Phí bắt buộc định kỳ (VNĐ/m²/tháng)
     </h3>
+    <a href="{{ url_for('fees.billing_periods') }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-calculator me-1" aria-hidden="true"></i>Lập kỳ thu phí
+    </a>
   </div>
   <div class="card-body p-0">
     {% if mandatory_fees %}
@@ -54,7 +118,13 @@
             <td class="text-col fw-semibold">{{ f.name }}</td>
             <td class="num-col fw-bold text-dark">{{ f.unit_price|vnd }}</td>
             <td class="center-col">{{ f.start_date|date_vn }} – {{ f.end_date|date_vn }}</td>
-            <td class="text-col">{{ render_status_badge(f.status) }}</td>
+            <td class="text-col">
+              {% if f.status == 'OPEN' and not f.is_effective_open %}
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Hết hiệu lực</span>
+              {% else %}
+                {{ render_status_badge(f.status) }}
+              {% endif %}
+            </td>
             <td class="text-col text-muted">{{ f.description or '—' }}</td>
             <td class="center-col pe-3 text-nowrap">
               <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditFee{{ f.id }}">Cập nhật</button>
@@ -79,11 +149,14 @@
 </div>
 
 <!-- Nhóm 2: Đóng góp tự nguyện -->
-<div class="card bm-card mb-4">
-  <div class="card-header bg-white border-bottom py-3">
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
     <h3 class="h6 fw-bold mb-0 text-success">
       <i class="bi bi-heart me-2" aria-hidden="true"></i>Nhóm Đợt vận động Đóng góp tự nguyện
     </h3>
+    <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#modalAddFee">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Mở đợt mới
+    </button>
   </div>
   <div class="card-body p-0">
     {% if voluntary_fees %}
@@ -107,9 +180,21 @@
             <td class="text-col fw-semibold">{{ f.name }}</td>
             <td class="num-col">{{ f.suggested_amount|vnd if f.suggested_amount else 'Tùy tâm' }}</td>
             <td class="center-col">{{ f.start_date|date_vn }} – {{ f.end_date|date_vn }}</td>
-            <td class="text-col">{{ render_status_badge(f.status) }}</td>
+            <td class="text-col">
+              {% if f.status == 'OPEN' and not f.is_effective_open %}
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Hết hiệu lực</span>
+              {% else %}
+                {{ render_status_badge(f.status) }}
+              {% endif %}
+            </td>
             <td class="text-col text-muted">{{ f.description or '—' }}</td>
             <td class="center-col pe-3 text-nowrap">
+              {% if f.is_effective_open %}
+              <button type="button" class="btn btn-outline-primary btn-sm"
+                      onclick="openQuickVolNotif({{ f.id }}, {{ f.name|tojson }}, {{ f.end_date.isoformat()|tojson }})">
+                <i class="bi bi-megaphone me-1" aria-hidden="true"></i>Gửi nhắc
+              </button>
+              {% endif %}
               <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditFee{{ f.id }}">Cập nhật</button>
               <form method="post" action="{{ url_for('fees.delete_category', fee_id=f.id) }}" class="d-inline"
                     data-confirm-title="Xác nhận xóa quỹ đóng góp"
@@ -131,108 +216,140 @@
   </div>
 </div>
 
-<!-- Nhóm 3: Phí khác (VNĐ/hộ/tháng) -->
-<div class="card bm-card">
-  <div class="card-header bg-white border-bottom py-3">
-    <h3 class="h6 fw-bold mb-0 text-warning-emphasis">
-      <i class="bi bi-layers me-2 text-warning" aria-hidden="true"></i>Nhóm Phí khác (VNĐ/hộ/tháng)
-    </h3>
-  </div>
-  <div class="card-body p-0">
-    {% if other_fees %}
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0 small">
-        <thead>
-          <tr>
-            <th class="text-col ps-3">Mã khoản thu</th>
-            <th class="text-col">Tên khoản phí khác</th>
-            <th class="num-col">Số tiền (VNĐ/hộ/tháng)</th>
-            <th class="center-col">Thời gian hiệu lực</th>
-            <th class="text-col">Trạng thái</th>
-            <th class="text-col">Mô tả</th>
-            <th class="center-col pe-3">Thao tác</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for f in other_fees %}
-          <tr>
-            <td class="text-col ps-3"><code>{{ f.code }}</code></td>
-            <td class="text-col fw-semibold">{{ f.name }}</td>
-            <td class="num-col fw-bold text-dark">{{ f.unit_price|vnd }}</td>
-            <td class="center-col">{{ f.start_date|date_vn }} – {{ f.end_date|date_vn }}</td>
-            <td class="text-col">{{ render_status_badge(f.status) }}</td>
-            <td class="text-col text-muted">{{ f.description or '—' }}</td>
-            <td class="center-col pe-3 text-nowrap">
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditFee{{ f.id }}">Cập nhật</button>
-              <form method="post" action="{{ url_for('fees.delete_category', fee_id=f.id) }}" class="d-inline"
-                    data-confirm-title="Xác nhận xóa khoản phí khác"
-                    data-confirm-message="Bạn có chắc chắn muốn xóa khoản thu '{{ f.name }}'?"
-                    data-confirm-btn="Xóa"
-                    data-confirm-variant="danger">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-outline-danger btn-sm">Xóa</button>
-              </form>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-      {{ render_empty_state("Chưa có khoản phí khác nào", "Các khoản phí khác (tính theo VNĐ/hộ/tháng) khi tạo mới sẽ hiển thị tại đây và tự động thông báo tới cư dân.", icon="bi-layers") }}
-    {% endif %}
-  </div>
-</div>
-
-<!-- Modal Thêm mới khoản thu -->
+<!-- Modal Thêm mới đợt đóng góp tự nguyện -->
+{% set cdata = create_data or {} %}
+{% set cerr = create_errors or {} %}
 <div class="modal fade" id="modalAddFee" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg">
     <div class="modal-content bm-card">
       <div class="modal-header">
-        <h3 class="modal-title h6 fw-bold">Thêm mới khoản thu vào danh mục</h3>
+        <h3 class="modal-title h6 fw-bold">Thêm mới đợt Đóng góp tự nguyện</h3>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
       </div>
-      <form method="post" action="{{ url_for('fees.create_category') }}">
+      <form method="post" action="{{ url_for('fees.create_category') }}" id="formCreateFee" novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="fee_group" value="VOLUNTARY">
         <div class="modal-body">
           <div class="row g-3">
-            <div class="col-md-12">
-              <label class="form-label small fw-medium">Loại khoản thu mới <span class="text-danger">*</span></label>
-              <select name="fee_group" id="add-fee-group" class="form-select form-select-sm" onchange="toggleAddFeeFields()">
-                <option value="MANDATORY">Phí khác (VNĐ/hộ/tháng)</option>
-                <option value="VOLUNTARY">Đóng góp tự nguyện</option>
-              </select>
-              <input type="hidden" name="mandatory_subtype" value="OTHER">
-            </div>
             <div class="col-12">
-              <label class="form-label small fw-medium">Tên khoản thu <span class="text-danger">*</span></label>
-              <input type="text" name="name" class="form-control form-control-sm" placeholder="VD: Phí gửi xe tháng 12 hoặc Quỹ khuyến học BlueMoon" required>
+              <label class="form-label small fw-medium">Tên quỹ / Đợt vận động <span class="text-danger">*</span></label>
+              <input type="text" name="name" value="{{ cdata.get('name', '') }}" minlength="3" maxlength="150"
+                     class="form-control form-control-sm {% if cerr.get('name') %}is-invalid{% endif %}"
+                     placeholder="VD: Quỹ khuyến học BlueMoon 2026" required>
+              {% if cerr.get('name') %}
+              <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('name') }}</div>
+              {% endif %}
             </div>
-            <div class="col-md-4" id="add-unit-wrap">
-              <label class="form-label small fw-medium">Số tiền (VNĐ/hộ/tháng) <span class="text-danger">*</span></label>
-              <input type="number" name="unit_price" min="1000" class="form-control form-control-sm" placeholder="VD: 120000">
-            </div>
-            <div class="col-md-4 d-none" id="add-sug-wrap">
+            <div class="col-md-4">
               <label class="form-label small fw-medium">Mức gợi ý tham khảo (VNĐ)</label>
-              <input type="number" name="suggested_amount" class="form-control form-control-sm" placeholder="Không bắt buộc">
+              <input type="number" name="suggested_amount" value="{{ cdata.get('suggested_amount', '') }}" min="1000" step="1000"
+                     class="form-control form-control-sm {% if cerr.get('suggested_amount') %}is-invalid{% endif %}"
+                     placeholder="Không bắt buộc (từ 1.000 đ)">
+              {% if cerr.get('suggested_amount') %}
+              <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('suggested_amount') }}</div>
+              {% endif %}
             </div>
             <div class="col-md-4">
               <label class="form-label small fw-medium">Ngày bắt đầu <span class="text-danger">*</span></label>
-              <input type="date" name="start_date" value="{{ today_iso }}" class="form-control form-control-sm" required>
+              <input type="date" name="start_date" value="{{ cdata.get('start_date') or today_iso }}"
+                     class="form-control form-control-sm {% if cerr.get('start_date') %}is-invalid{% endif %}" required>
+              {% if cerr.get('start_date') %}
+              <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('start_date') }}</div>
+              {% endif %}
             </div>
             <div class="col-md-4">
-              <label class="form-label small fw-medium">Hạn thu / Ngày kết thúc <span class="text-danger">*</span></label>
-              <input type="date" name="end_date" value="2027-12-31" min="{{ today_iso }}" class="form-control form-control-sm" required>
+              <label class="form-label small fw-medium">Hạn tiếp nhận / Kết thúc <span class="text-danger">*</span></label>
+              <input type="date" name="end_date" value="{{ cdata.get('end_date') or '2027-12-31' }}" min="{{ today_iso }}"
+                     class="form-control form-control-sm {% if cerr.get('end_date') %}is-invalid{% endif %}" required>
+              {% if cerr.get('end_date') %}
+              <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('end_date') }}</div>
+              {% endif %}
             </div>
             <div class="col-12">
-              <label class="form-label small fw-medium">Mô tả / Căn cứ thu</label>
-              <textarea name="description" rows="2" class="form-control form-control-sm"></textarea>
+              <label class="form-label small fw-medium">Mô tả / Mục đích vận động</label>
+              <textarea name="description" rows="2" maxlength="500"
+                        class="form-control form-control-sm {% if cerr.get('description') %}is-invalid{% endif %}">{{ cdata.get('description', '') }}</textarea>
+              {% if cerr.get('description') %}
+              <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ cerr.get('description') }}</div>
+              {% endif %}
+            </div>
+            <div class="col-12">
+              <div class="form-check form-switch small">
+                <input type="hidden" name="auto_notify" value="0">
+                <input class="form-check-input" type="checkbox" role="switch" id="add-auto-notify" name="auto_notify" value="1"
+                       {% if cdata.get('auto_notify', '1') != '0' %}checked{% endif %}>
+                <label class="form-check-label fw-medium" for="add-auto-notify">
+                  Tự động phát hành thông báo In-app tới tất cả hộ đang cư trú ngay sau khi lưu
+                </label>
+              </div>
             </div>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
-          <button type="submit" class="btn btn-primary btn-sm">Lưu khoản thu</button>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu đợt đóng góp</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Gửi thông báo nhắc ủng hộ nhanh (không cần chuyển trang) -->
+<div class="modal fade" id="modalQuickVolNotif" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold"><i class="bi bi-megaphone me-2 text-primary" aria-hidden="true"></i>Gửi thông báo đợt đóng góp</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form method="post" action="{{ url_for('fees.send_notifications') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="source_type" value="VOLUNTARY">
+        <input type="hidden" name="fee_type_id" id="qv-fee-id" value="">
+        <input type="hidden" name="next_url" value="{{ url_for('fees.categories') }}">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Phạm vi hộ nhận <span class="text-danger">*</span></label>
+              <select name="target_scope" id="qv-scope" class="form-select form-select-sm" onchange="toggleQvManual()">
+                <option value="ALL">Tất cả hộ đang cư trú ({{ active_households|length }} hộ)</option>
+                <option value="MANUAL">Chọn thủ công từng hộ</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Hạn tiếp nhận ghi trên thông báo <span class="text-danger">*</span></label>
+              <input type="date" name="due_date" id="qv-due-date" value="{{ min_due_iso }}" min="{{ min_due_iso }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12 d-none" id="qv-manual-wrap">
+              <label class="form-label small fw-medium">Chọn hộ nhận thông báo <span class="text-danger">*</span></label>
+              <div class="p-2 border rounded bg-light d-flex flex-wrap gap-3 small">
+                {% for hh in active_households %}
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" name="household_ids" value="{{ hh.id }}" id="qvhh{{ hh.id }}">
+                  <label class="form-check-label" for="qvhh{{ hh.id }}">Căn {{ hh.apartment.apartment_number }}</label>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-medium">Tiêu đề thông báo <span class="text-danger">*</span></label>
+              <input type="text" name="title" id="qv-title" maxlength="180" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-medium">Thông tin tài khoản BQT <span class="text-danger">*</span></label>
+              <input type="text" name="bank_info" maxlength="250" value="{{ default_bank }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-medium">Ghi chú bổ sung</label>
+              <textarea name="note" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="VD: Cư dân có thể ủng hộ trực tuyến qua VietQR ngay trên Cổng Cư dân..."></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-sm">
+            <i class="bi bi-send me-1" aria-hidden="true"></i>Phát hành thông báo
+          </button>
         </div>
       </form>
     </div>
@@ -240,7 +357,10 @@
 </div>
 
 <!-- Các Modal Cập nhật cho từng khoản thu -->
-{% for f in mandatory_fees + voluntary_fees + other_fees %}
+{% for f in mandatory_fees + voluntary_fees %}
+{% set is_this_edit = (edit_fee_id == f.id) %}
+{% set edata = edit_data if is_this_edit else {} %}
+{% set eerr = edit_errors if is_this_edit else {} %}
 <div class="modal fade" id="modalEditFee{{ f.id }}" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content bm-card">
@@ -248,47 +368,81 @@
         <h3 class="modal-title h6 fw-bold">Cập nhật: {{ f.name }}</h3>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
       </div>
-      <form method="post" action="{{ url_for('fees.update_category', fee_id=f.id) }}">
+      <form method="post" action="{{ url_for('fees.update_category', fee_id=f.id) }}" class="fee-edit-form" novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <div class="mb-3">
             <label class="form-label small fw-medium">Nhóm khoản thu</label>
-            <input type="text" value="{% if f.fee_group == 'MANDATORY' and f.mandatory_subtype == 'OTHER' %}Phí khác (VNĐ/hộ/tháng){% else %}{{ f.fee_group|status_label }}{% endif %}" class="form-control form-control-sm" readonly>
+            <input type="text" value="{{ f.fee_group|status_label }}" class="form-control form-control-sm" readonly>
           </div>
           <div class="mb-3">
             <label class="form-label small fw-medium">Tên khoản thu <span class="text-danger">*</span></label>
-            <input type="text" name="name" value="{{ f.name }}" class="form-control form-control-sm" required>
+            <input type="text" name="name" value="{{ edata.get('name', f.name) if is_this_edit else f.name }}"
+                   minlength="3" maxlength="150"
+                   class="form-control form-control-sm {% if eerr.get('name') %}is-invalid{% endif %}" required>
+            {% if eerr.get('name') %}
+            <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ eerr.get('name') }}</div>
+            {% endif %}
           </div>
           {% if f.fee_group == 'MANDATORY' %}
           <div class="mb-3">
             <label class="form-label small fw-medium">
-              {% if f.mandatory_subtype == 'OTHER' %}Số tiền áp dụng cho kỳ tương lai (VNĐ/hộ/tháng){% else %}Đơn giá áp dụng cho kỳ tương lai (VNĐ/m²/tháng){% endif %}
-              <span class="text-danger">*</span>
+              Đơn giá áp dụng cho kỳ tương lai (VNĐ/m²/tháng) <span class="text-danger">*</span>
             </label>
-            <input type="number" name="unit_price" value="{{ f.unit_price }}" class="form-control form-control-sm" required>
+            <input type="number" name="unit_price"
+                   value="{{ edata.get('unit_price', f.unit_price) if is_this_edit else f.unit_price }}"
+                   {% if f.mandatory_subtype == 'SERVICE' %}min="2500" max="16500"{% elif f.mandatory_subtype == 'MANAGEMENT' %}min="7000"{% else %}min="1"{% endif %}
+                   class="form-control form-control-sm {% if eerr.get('unit_price') %}is-invalid{% endif %}" required>
+            {% if eerr.get('unit_price') %}
+            <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ eerr.get('unit_price') }}</div>
+            {% else %}
+            <div class="form-text small">
+              {% if f.mandatory_subtype == 'SERVICE' %}Khung quy định: 2.500 – 16.500 đ/m²/tháng.{% elif f.mandatory_subtype == 'MANAGEMENT' %}Mức tối thiểu: 7.000 đ/m²/tháng.{% endif %}
+              Thay đổi không ảnh hưởng các kỳ đã chốt.
+            </div>
+            {% endif %}
           </div>
           {% else %}
           <div class="mb-3">
             <label class="form-label small fw-medium">Mức gợi ý tham khảo (VNĐ)</label>
-            <input type="number" name="suggested_amount" value="{{ f.suggested_amount or '' }}" class="form-control form-control-sm">
+            <input type="number" name="suggested_amount" min="1000" step="1000"
+                   value="{{ edata.get('suggested_amount', '') if is_this_edit else (f.suggested_amount or '') }}"
+                   class="form-control form-control-sm {% if eerr.get('suggested_amount') %}is-invalid{% endif %}">
+            {% if eerr.get('suggested_amount') %}
+            <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ eerr.get('suggested_amount') }}</div>
+            {% endif %}
           </div>
           {% endif %}
           <div class="row g-2 mb-3">
             <div class="col-6">
               <label class="form-label small fw-medium">Hạn thu / Kết thúc <span class="text-danger">*</span></label>
-              <input type="date" name="end_date" value="{{ f.end_date.isoformat() }}" class="form-control form-control-sm" required>
+              <input type="date" name="end_date"
+                     value="{{ edata.get('end_date', f.end_date.isoformat()) if is_this_edit else f.end_date.isoformat() }}"
+                     min="{{ f.start_date.isoformat() }}"
+                     class="form-control form-control-sm {% if eerr.get('end_date') %}is-invalid{% endif %}" required>
+              {% if eerr.get('end_date') %}
+              <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ eerr.get('end_date') }}</div>
+              {% endif %}
             </div>
             <div class="col-6">
+              {% set cur_status = edata.get('status', f.status) if is_this_edit else f.status %}
               <label class="form-label small fw-medium">Trạng thái <span class="text-danger">*</span></label>
-              <select name="status" class="form-select form-select-sm">
-                <option value="OPEN" {% if f.status == 'OPEN' %}selected{% endif %}>Đang mở</option>
-                <option value="CLOSED" {% if f.status == 'CLOSED' %}selected{% endif %}>Đã đóng</option>
+              <select name="status" class="form-select form-select-sm {% if eerr.get('status') %}is-invalid{% endif %}">
+                <option value="OPEN" {% if cur_status == 'OPEN' %}selected{% endif %}>Đang mở</option>
+                <option value="CLOSED" {% if cur_status == 'CLOSED' %}selected{% endif %}>Đã đóng</option>
               </select>
+              {% if eerr.get('status') %}
+              <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ eerr.get('status') }}</div>
+              {% endif %}
             </div>
           </div>
           <div class="mb-2">
             <label class="form-label small fw-medium">Mô tả</label>
-            <textarea name="description" rows="2" class="form-control form-control-sm">{{ f.description or '' }}</textarea>
+            <textarea name="description" rows="2" maxlength="500"
+                      class="form-control form-control-sm {% if eerr.get('description') %}is-invalid{% endif %}">{{ edata.get('description', f.description or '') if is_this_edit else (f.description or '') }}</textarea>
+            {% if eerr.get('description') %}
+            <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ eerr.get('description') }}</div>
+            {% endif %}
           </div>
         </div>
         <div class="modal-footer">
@@ -304,10 +458,65 @@
 
 {% block extra_js %}
 <script>
-function toggleAddFeeFields() {
-  const isMand = document.getElementById("add-fee-group").value === "MANDATORY";
-  document.getElementById("add-unit-wrap").classList.toggle("d-none", !isMand);
-  document.getElementById("add-sug-wrap").classList.toggle("d-none", isMand);
+function toggleQvManual() {
+  const isMan = document.getElementById("qv-scope").value === "MANUAL";
+  document.getElementById("qv-manual-wrap").classList.toggle("d-none", !isMan);
 }
+
+function openQuickVolNotif(feeId, feeName, maxEndIso) {
+  document.getElementById("qv-fee-id").value = feeId;
+  document.getElementById("qv-title").value = ("Nhắc tham gia " + feeName).slice(0, 180);
+  const dueEl = document.getElementById("qv-due-date");
+  if (dueEl) {
+    dueEl.max = maxEndIso;
+    if (!dueEl.value || dueEl.value > maxEndIso) {
+      dueEl.value = maxEndIso;
+    }
+  }
+  document.getElementById("qv-scope").value = "ALL";
+  toggleQvManual();
+  const modalEl = document.getElementById("modalQuickVolNotif");
+  if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  // Xóa viền đỏ ngay khi người dùng bắt đầu sửa ô bị lỗi
+  document.querySelectorAll("#formCreateFee, .fee-edit-form").forEach(function (form) {
+    form.querySelectorAll("input, select, textarea").forEach(function (el) {
+      const clearErr = function () {
+        if (!el.classList.contains("is-invalid")) return;
+        el.classList.remove("is-invalid");
+        const fb = el.parentElement && el.parentElement.querySelector(".invalid-feedback");
+        if (fb) fb.remove();
+      };
+      el.addEventListener("input", clearErr);
+      el.addEventListener("change", clearErr);
+    });
+  });
+
+  {% if open_create_modal %}
+  const createModalEl = document.getElementById("modalAddFee");
+  if (createModalEl && window.bootstrap && window.bootstrap.Modal) {
+    const bsModal = window.bootstrap.Modal.getOrCreateInstance(createModalEl);
+    bsModal.show();
+    createModalEl.addEventListener("shown.bs.modal", function () {
+      const firstInvalid = createModalEl.querySelector(".is-invalid");
+      if (firstInvalid) firstInvalid.focus();
+    }, { once: true });
+  }
+  {% elif edit_fee_id %}
+  const editModalEl = document.getElementById("modalEditFee{{ edit_fee_id }}");
+  if (editModalEl && window.bootstrap && window.bootstrap.Modal) {
+    const bsModal = window.bootstrap.Modal.getOrCreateInstance(editModalEl);
+    bsModal.show();
+    editModalEl.addEventListener("shown.bs.modal", function () {
+      const firstInvalid = editModalEl.querySelector(".is-invalid");
+      if (firstInvalid) firstInvalid.focus();
+    }, { once: true });
+  }
+  {% endif %}
+});
 </script>
 {% endblock %}

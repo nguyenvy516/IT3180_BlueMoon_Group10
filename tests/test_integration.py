@@ -535,9 +535,9 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
             "/fees/categories/create",
             data={
                 "csrf_token": token,
-                "fee_group": "MANDATORY",
-                "name": "Phí dịch vụ đột xuất test",
-                "unit_price": "5000",
+                "fee_group": "VOLUNTARY",
+                "name": "Quỹ đóng góp quá hạn test",
+                "suggested_amount": "50000",
                 "start_date": yesterday,
                 "end_date": yesterday,
             },
@@ -762,19 +762,24 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
         self.assertIn("Số CCCD phải gồm đúng 12 chữ số.", bad_html)
         self.assertIn("Chủ hộ phải từ đủ 18 tuổi trở lên.", bad_html)
 
-    def test_07_other_fee_table_and_auto_notification(self):
-        """Kiểm thử bảng 3 Phí khác (VNĐ/hộ/tháng), tự động gửi thông báo riêng & nút thanh toán trực tiếp."""
+    def test_07_fees_module_validation_and_voluntary_auto_notification(self):
+        """Kiểm thử toàn diện app/fees: bỏ mục Phí khác, kiểm tra validate danh mục/kỳ thu/thông báo & tự động gửi TB quỹ mới."""
         from datetime import timedelta
-        from app.models import InvoiceItem, Notification
+        from app.models import Notification
         from app.utils import today_vn
 
         self._login("bqt_admin")
         today = today_vn()
         end_d = (today + timedelta(days=20)).isoformat()
 
-        # 1. Tạo mới Phí khác (120.000 VNĐ/hộ/tháng, không nhân diện tích)
+        # 1. Trang danh mục không còn bảng 'Nhóm Phí khác' và chặn thêm mới khoản phí bắt buộc/Phí khác
+        cat_get = self.client.get("/fees/categories")
+        self.assertEqual(cat_get.status_code, 200)
+        cat_get_html = cat_get.get_data(as_text=True)
+        self.assertNotIn("Nhóm Phí khác", cat_get_html)
+
         token = self._get_csrf("/fees/categories")
-        res_other = self.client.post(
+        res_block_other = self.client.post(
             "/fees/categories/create",
             data={
                 "csrf_token": token,
@@ -784,41 +789,134 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
                 "unit_price": "120000",
                 "start_date": today.isoformat(),
                 "end_date": end_d,
-                "description": "Phí gửi xe cố định mỗi hộ gia đình",
             },
             follow_redirects=True,
         )
-        cat_html = res_other.get_data(as_text=True)
-        self.assertEqual(res_other.status_code, 200)
-        self.assertIn("Nhóm Phí khác (VNĐ/hộ/tháng)", cat_html)
-        self.assertIn("Phí trông giữ xe máy tháng 12", cat_html)
-        self.assertIn("tự động gửi thông báo", cat_html)
-
+        self.assertEqual(res_block_other.status_code, 200)
+        self.assertIn("chỉ hỗ trợ thêm mới đợt Đóng góp tự nguyện", res_block_other.get_data(as_text=True))
         with self.app.app_context():
-            ft_other = FeeType.query.filter_by(name="Phí trông giữ xe máy tháng 12").first()
-            self.assertIsNotNone(ft_other)
-            self.assertEqual(ft_other.mandatory_subtype, "OTHER")
-            ft_other_id = ft_other.id
+            self.assertIsNone(FeeType.query.filter_by(name="Phí trông giữ xe máy tháng 12").first())
 
-            # Kiểm tra số tiền trên phiếu thu bằng đúng 120.000 (không nhân diện tích)
-            items = InvoiceItem.query.filter_by(fee_type_id=ft_other_id).all()
-            self.assertGreater(len(items), 0)
-            for it in items:
-                self.assertEqual(it.amount, 120000)
+        # 2. Chặn mức gợi ý < 1.000 VNĐ và chặn trùng tên tiếng Việt không phân biệt hoa/thường
+        token = self._get_csrf("/fees/categories")
+        res_low_sug = self.client.post(
+            "/fees/categories/create",
+            data={
+                "csrf_token": token,
+                "fee_group": "VOLUNTARY",
+                "name": "Quỹ mức gợi ý thấp",
+                "suggested_amount": "500",
+                "start_date": today.isoformat(),
+                "end_date": end_d,
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("tối thiểu là 1.000 VNĐ", res_low_sug.get_data(as_text=True))
 
-            # Kiểm tra thông báo tự động chỉ chứa thông tin khoản thu mới, không chứa phí cũ
-            hh_12a05 = Household.query.filter_by(household_code="HK012A05").first()
-            notif_other = Notification.query.filter_by(
-                household_id=hh_12a05.id, fee_type_id=ft_other_id
-            ).first()
-            self.assertIsNotNone(notif_other)
-            self.assertIn("Phí trông giữ xe máy tháng 12", notif_other.content)
-            self.assertIn("120.000 VNĐ/hộ/tháng", notif_other.content)
-            self.assertNotIn("Phí dịch vụ chung cư", notif_other.content)
-            self.assertNotIn("Phí quản lý chung cư", notif_other.content)
-            notif_other_id = notif_other.id
+        token = self._get_csrf("/fees/categories")
+        res_dup_vn = self.client.post(
+            "/fees/categories/create",
+            data={
+                "csrf_token": token,
+                "fee_group": "VOLUNTARY",
+                "name": "QUỸ VÌ NGƯỜI NGHÈO NĂM 2026",
+                "suggested_amount": "100000",
+                "start_date": today.isoformat(),
+                "end_date": end_d,
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("đã tồn tại trong danh mục đang mở", res_dup_vn.get_data(as_text=True))
 
-        # 2. Tạo mới Đóng góp tự nguyện -> tự động gửi thông báo riêng
+        # 3. Chặn mở lại khoản thu đã hết hạn trong quá khứ (end_date < hôm nay)
+        with self.app.app_context():
+            closed_fund = FeeType.query.filter_by(code="DG2026_BL").first()
+            closed_fund_id = closed_fund.id
+            closed_end_iso = closed_fund.end_date.isoformat()
+        token = self._get_csrf("/fees/categories")
+        res_reopen_expired = self.client.post(
+            f"/fees/categories/{closed_fund_id}/update",
+            data={
+                "csrf_token": token,
+                "name": "Quỹ hỗ trợ đồng bào bão lũ 2026",
+                "suggested_amount": "300000",
+                "end_date": closed_end_iso,
+                "status": "OPEN",
+                "description": "Thử mở lại khi ngày kết thúc đã qua",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Không thể để trạng thái", res_reopen_expired.get_data(as_text=True))
+
+        # 4. Kiểm tra UC13: chặn tháng/năm = 0 (không tự fallback) và chặn chốt trùng kỳ 11/2026
+        with self.app.app_context():
+            mand_ids = [f.id for f in FeeType.query.filter_by(fee_group="MANDATORY", status="OPEN").all()]
+            p_nov = BillingPeriod.query.filter_by(period_code="2026-11").first()
+            p_nov_id = p_nov.id
+            fund_vnn = FeeType.query.filter_by(code="DG2026_VNN").first()
+            fund_vnn_id = fund_vnn.id
+            fund_vnn_end = fund_vnn.end_date
+
+        token = self._get_csrf("/fees/billing-periods")
+        bad_month = self.client.post(
+            "/fees/billing-periods",
+            data={
+                "csrf_token": token,
+                "month": "0",
+                "year": "2026",
+                "due_date": "2026-12-20",
+                "fee_ids": [str(x) for x in mand_ids],
+            },
+        )
+        self.assertIn("không hợp lệ", bad_month.get_data(as_text=True))
+
+        token = self._get_csrf("/fees/billing-periods")
+        dup_period = self.client.post(
+            "/fees/billing-periods/commit",
+            data={
+                "csrf_token": token,
+                "month": "11",
+                "year": "2026",
+                "due_date": "2026-11-20",
+                "fee_ids": [str(x) for x in mand_ids[:1]],
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("đã được chốt trước đó", dup_period.get_data(as_text=True))
+
+        # 5. Kiểm tra UC14: chặn source_type/target_scope sai và hạn nộp > ngày kết thúc quỹ
+        token = self._get_csrf("/fees/notifications/send")
+        bad_src = self.client.post(
+            "/fees/notifications/send",
+            data={
+                "csrf_token": token,
+                "source_type": "INVALID",
+                "target_scope": "ALL",
+                "due_date": end_d,
+                "title": "Thông báo sai nguồn khoản thu",
+                "bank_info": "STK 190388889999",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Nguồn khoản thu thông báo không hợp lệ", bad_src.get_data(as_text=True))
+
+        token = self._get_csrf("/fees/notifications/send")
+        late_vol_due = self.client.post(
+            "/fees/notifications/send",
+            data={
+                "csrf_token": token,
+                "source_type": "VOLUNTARY",
+                "fee_type_id": str(fund_vnn_id),
+                "target_scope": "ALL",
+                "due_date": (fund_vnn_end + timedelta(days=5)).isoformat(),
+                "title": "Thông báo quỹ quá ngày kết thúc",
+                "bank_info": "STK 190388889999",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("không được sau ngày kết thúc của đợt đóng góp", late_vol_due.get_data(as_text=True))
+
+        # 6. Tạo mới Đóng góp tự nguyện hợp lệ -> tự động gửi thông báo riêng tới cư dân
         token = self._get_csrf("/fees/categories")
         res_vol = self.client.post(
             "/fees/categories/create",
@@ -835,6 +933,7 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
         )
         self.assertIn("tự động gửi thông báo", res_vol.get_data(as_text=True))
         with self.app.app_context():
+            hh_12a05 = Household.query.filter_by(household_code="HK012A05").first()
             ft_vol = FeeType.query.filter_by(name="Quỹ Ủng hộ Trung thu 2026").first()
             self.assertIsNotNone(ft_vol)
             ft_vol_id = ft_vol.id
@@ -844,22 +943,15 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
             self.assertIsNotNone(notif_vol)
             notif_vol_id = notif_vol.id
 
-        # 3. Cư dân mở chi tiết thông báo -> bấm nút dẫn trực tiếp tới trang thanh toán đúng khoản thu
+            notif_mand = Notification.query.filter_by(
+                household_id=hh_12a05.id, billing_period_id=p_nov_id
+            ).first()
+            notif_mand_id = notif_mand.id if notif_mand else None
+
+        # 7. Cư dân mở chi tiết thông báo -> bấm nút dẫn trực tiếp tới trang đóng góp / thanh toán đúng kỳ
         token = self._get_csrf("/dashboard")
         self.client.post("/auth/logout", data={"csrf_token": token})
         self._login("cudan_12a05")
-
-        det_other = self.client.get(f"/payments/notifications/{notif_other_id}")
-        self.assertEqual(det_other.status_code, 200)
-        det_other_html = det_other.get_data(as_text=True)
-        self.assertIn(f"fee_type_id={ft_other_id}", det_other_html)
-        self.assertIn("Thanh toán khoản thu này ngay", det_other_html)
-
-        pay_direct = self.client.get(f"/payments/mandatory?fee_type_id={ft_other_id}")
-        self.assertEqual(pay_direct.status_code, 200)
-        pay_direct_html = pay_direct.get_data(as_text=True)
-        self.assertIn("Phí trông giữ xe máy tháng 12", pay_direct_html)
-        self.assertIn('value="120000"', pay_direct_html)
 
         det_vol = self.client.get(f"/payments/notifications/{notif_vol_id}")
         self.assertEqual(det_vol.status_code, 200)
@@ -868,6 +960,130 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
         vol_direct = self.client.get(f"/payments/voluntary?fee_type_id={ft_vol_id}")
         self.assertEqual(vol_direct.status_code, 200)
         self.assertIn("Quỹ Ủng hộ Trung thu 2026", vol_direct.get_data(as_text=True))
+
+        if notif_mand_id:
+            det_mand = self.client.get(f"/payments/notifications/{notif_mand_id}")
+            self.assertEqual(det_mand.status_code, 200)
+            self.assertIn(f"period_id={p_nov_id}", det_mand.get_data(as_text=True))
+            pay_period = self.client.get(f"/payments/mandatory?period_id={p_nov_id}")
+            self.assertEqual(pay_period.status_code, 200)
+
+        # 8. Quay lại BQT kiểm thử nâng cấp UX: giữ dữ liệu modal khi lỗi, chốt kỳ + phát hành TB 1 bước,
+        # nhắc nợ nhanh tại trang Lập kỳ/Danh mục, lọc & phân trang nhật ký thông báo
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("bqt_admin")
+
+        # 8a. BUG-ADM-08: Nhập sai khi tạo quỹ -> giữ dữ liệu đã nhập & tự mở lại modal kèm lỗi inline
+        token = self._get_csrf("/fees/categories")
+        bad_create = self.client.post(
+            "/fees/categories/create",
+            data={
+                "csrf_token": token,
+                "fee_group": "VOLUNTARY",
+                "name": "Quỹ Giữ Dữ Liệu Form",
+                "suggested_amount": "500",
+                "start_date": today.isoformat(),
+                "end_date": end_d,
+                "description": "Mô tả phải được giữ nguyên",
+            },
+            follow_redirects=True,
+        )
+        bad_create_html = bad_create.get_data(as_text=True)
+        self.assertIn("bsModal.show()", bad_create_html)
+        self.assertIn("Quỹ Giữ Dữ Liệu Form", bad_create_html)
+        self.assertIn("Mô tả phải được giữ nguyên", bad_create_html)
+        self.assertIn("is-invalid", bad_create_html)
+
+        # 8b. BUG-ADM-08: Nhập sai đơn giá khi sửa Phí dịch vụ -> giữ dữ liệu & mở lại đúng modal sửa
+        with self.app.app_context():
+            dv_fee = FeeType.query.filter_by(code="PHI_DV_CC").first()
+            dv_id = dv_fee.id
+        token = self._get_csrf("/fees/categories")
+        bad_edit = self.client.post(
+            f"/fees/categories/{dv_id}/update",
+            data={
+                "csrf_token": token,
+                "name": "Phí dịch vụ chung cư",
+                "unit_price": "99999",
+                "end_date": "2027-12-31",
+                "status": "OPEN",
+                "description": "Ghi chú sửa thử",
+            },
+            follow_redirects=True,
+        )
+        bad_edit_html = bad_edit.get_data(as_text=True)
+        self.assertIn(f"modalEditFee{dv_id}", bad_edit_html)
+        self.assertIn("bsModal.show()", bad_edit_html)
+        self.assertIn("2.500 đến 16.500", bad_edit_html)
+        self.assertIn("Ghi chú sửa thử", bad_edit_html)
+
+        # 8c. PROP-02 + PROP-03: Trang Lập kỳ hiển thị trạng thái quá hạn kỳ 11/2026 & hỗ trợ Chốt + Gửi TB 1 bước
+        bp_get = self.client.get("/fees/billing-periods")
+        self.assertEqual(bp_get.status_code, 200)
+        bp_html = bp_get.get_data(as_text=True)
+        self._assert_no_uc_labels(bp_html, "/fees/billing-periods")
+        self.assertIn("Quá hạn", bp_html)
+
+        token = self._get_csrf("/fees/billing-periods")
+        commit_auto = self.client.post(
+            "/fees/billing-periods/commit",
+            data={
+                "csrf_token": token,
+                "month": "12",
+                "year": "2026",
+                "due_date": "2026-12-25",
+                "fee_ids": [str(x) for x in mand_ids],
+                "auto_notify": "1",
+                "notif_note": "Cú pháp CK: [Căn hộ] TTP 122026",
+            },
+            follow_redirects=True,
+        )
+        commit_auto_html = commit_auto.get_data(as_text=True)
+        self.assertEqual(commit_auto.status_code, 200)
+        self.assertIn("đã tự động phát hành thông báo thu phí", commit_auto_html)
+        self.assertIn("In / Lưu Phiếu báo phí PDF", commit_auto_html)
+
+        with self.app.app_context():
+            p12 = BillingPeriod.query.filter_by(period_code="2026-12").first()
+            self.assertIsNotNone(p12)
+            p12_notifs = Notification.query.filter_by(billing_period_id=p12.id).all()
+            self.assertGreater(len(p12_notifs), 0)
+            p12_batch = p12_notifs[0].batch_code
+            p12_id = p12.id
+
+        # 8d. BUG-ADM-04: In phiếu lọc theo batch_code + period_id & lọc nhật ký thông báo
+        print_res = self.client.get(f"/fees/notifications/print/{p12_batch}?period_id={p12_id}")
+        self.assertEqual(print_res.status_code, 200)
+        self.assertIn("PHIẾU BÁO PHÍ", print_res.get_data(as_text=True))
+
+        filter_notif = self.client.get("/fees/notifications/send?notif_type=VOLUNTARY&q=Trung+thu&page=1")
+        self.assertEqual(filter_notif.status_code, 200)
+        filter_html = filter_notif.get_data(as_text=True)
+        self._assert_no_uc_labels(filter_html, "/fees/notifications/send")
+        self.assertIn("Quỹ Ủng hộ Trung thu 2026", filter_html)
+
+        # 8e. Gửi thông báo bị lỗi phải giữ nguyên tiêu đề & ghi chú đã soạn; chống Open Redirect ở next_url
+        token = self._get_csrf("/fees/notifications/send")
+        bad_notif = self.client.post(
+            "/fees/notifications/send",
+            data={
+                "csrf_token": token,
+                "source_type": "MANDATORY",
+                "billing_period_id": str(p12_id),
+                "target_scope": "ALL",
+                "due_date": today.isoformat(),
+                "title": "Tiêu đề phải được giữ lại",
+                "bank_info": "STK 190388889999",
+                "note": "Ghi chú hướng dẫn giữ nguyên",
+                "next_url": "https://evil.example.com/phish",
+            },
+            follow_redirects=True,
+        )
+        bad_notif_html = bad_notif.get_data(as_text=True)
+        self.assertIn("Tiêu đề phải được giữ lại", bad_notif_html)
+        self.assertIn("Ghi chú hướng dẫn giữ nguyên", bad_notif_html)
+        self.assertIn("Hạn nộp thông báo phải lớn hơn ngày hiện tại", bad_notif_html)
 
 
 if __name__ == "__main__":
