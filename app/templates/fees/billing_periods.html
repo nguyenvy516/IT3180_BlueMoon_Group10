@@ -239,8 +239,12 @@
             <td class="center-col pe-3 text-nowrap">
               {% if row.unpaid_hh > 0 %}
               <button type="button"
-                      class="btn {% if row.is_overdue %}btn-danger{% else %}btn-outline-primary{% endif %} btn-sm"
-                      onclick="openQuickPeriodNotif({{ p.id }}, {{ p.display_name|tojson }}, {{ (row.batch_count > 0)|tojson }}, {{ row.is_overdue|tojson }})">
+                      class="btn {% if row.is_overdue %}btn-danger{% else %}btn-outline-primary{% endif %} btn-sm js-quick-period-notif"
+                      data-period-id="{{ p.id }}"
+                      data-period-name="{{ p.display_name }}"
+                      data-has-prior-batch="{{ '1' if row.batch_count > 0 else '0' }}"
+                      data-is-overdue="{{ '1' if row.is_overdue else '0' }}"
+                      onclick="openQuickPeriodNotifFromBtn(this)">
                 <i class="bi bi-megaphone me-1" aria-hidden="true"></i>{{ 'Nhắc nợ' if row.batch_count > 0 else 'Gửi thông báo' }}
               </button>
               {% endif %}
@@ -342,6 +346,14 @@ function toggleCommitNote() {
 function toggleQpManual() {
   const isMan = document.getElementById("qp-scope").value === "MANUAL";
   document.getElementById("qp-manual-wrap").classList.toggle("d-none", !isMan);
+}
+
+function openQuickPeriodNotifFromBtn(btn) {
+  const periodId = btn.dataset.periodId || "";
+  const displayName = btn.dataset.periodName || "";
+  const hasPriorBatch = btn.dataset.hasPriorBatch === "1";
+  const isOverdue = btn.dataset.isOverdue === "1";
+  openQuickPeriodNotif(periodId, displayName, hasPriorBatch, isOverdue);
 }
 
 function openQuickPeriodNotif(periodId, displayName, hasPriorBatch, isOverdue) {
