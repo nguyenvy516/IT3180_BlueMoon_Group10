@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_kpi_card, render_status_badge, render_empty_state %}
+
+{% block title %}Trạng thái đóng phí các hộ{% endblock %}
+{% block page_title %}Tra cứu trạng thái đóng phí &amp; đóng góp các hộ{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Thống kê báo cáo</li>
+    <li class="breadcrumb-item active" aria-current="page">Trạng thái đóng phí hộ</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+{% if not periods %}
+<div class="card bm-card">
+  {{ render_empty_state("Chưa có kỳ thu phí để tra cứu", "Vui lòng lập kỳ thu phí bắt buộc trước.", icon="bi-card-checklist") }}
+</div>
+{% else %}
+<form method="get" action="{{ url_for('reports.household_status') }}" class="card bm-card mb-3 no-print" data-no-loading>
+  <div class="card-body py-2 px-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-medium mb-1">Kỳ thu phí <span class="text-danger">*</span></label>
+        <select name="period_id" class="form-select form-select-sm">
+          {% for p in periods %}
+          <option value="{{ p.id }}" {% if selected_period and selected_period.id == p.id %}selected{% endif %}>{{ p.display_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-medium mb-1">Số căn hộ</label>
+        <input type="text" name="apartment_number" value="{{ apt_q }}" class="form-control form-control-sm {% if apt_error %}is-invalid{% endif %}" placeholder="VD: 12A05">
+        {% if apt_error %}<div class="invalid-feedback">{{ apt_error }}</div>{% endif %}
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Trạng thái đóng phí</label>
+        <select name="payment_status" class="form-select form-select-sm">
+          <option value="">Tất cả</option>
+          <option value="PAID" {% if status_q == 'PAID' %}selected{% endif %}>Đã hoàn thành</option>
+          <option value="PENDING" {% if status_q == 'PENDING' %}selected{% endif %}>Chờ BQT xác nhận</option>
+          <option value="PARTIAL" {% if status_q == 'PARTIAL' %}selected{% endif %}>Đóng một phần</option>
+          <option value="UNPAID" {% if status_q == 'UNPAID' %}selected{% endif %}>Chưa đóng</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Quỹ đóng góp tự nguyện</label>
+        <select name="voluntary_fund_id" class="form-select form-select-sm">
+          <option value="">Tất cả các quỹ</option>
+          {% for f in vol_funds %}
+          <option value="{{ f.id }}" {% if fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Tra cứu</button>
+        <a href="{{ url_for('reports.household_status') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3">{{ render_kpi_card("Đã hoàn thành", status_counts.get('PAID', 0) ~ " hộ", icon="bi-check-circle", tone="success") }}</div>
+  <div class="col-6 col-lg-3">{{ render_kpi_card("Chờ BQT xác nhận", status_counts.get('PENDING', 0) ~ " hộ", icon="bi-hourglass-split", tone="info") }}</div>
+  <div class="col-6 col-lg-3">{{ render_kpi_card("Đóng 1 phần / Chưa đóng", (status_counts.get('PARTIAL', 0) + status_counts.get('UNPAID', 0)) ~ " hộ", icon="bi-exclamation-circle", tone="warning") }}</div>
+  <div class="col-6 col-lg-3">{{ render_kpi_card("Tổng còn nợ kỳ " ~ selected_period.display_name, total_debt|vnd ~ " đ", icon="bi-cash-stack", tone="danger") }}</div>
+</div>
+
+<div class="card bm-card">
+  <div class="card-body p-0">
+    {% if rows %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="text-col ps-3">Số căn hộ</th>
+            <th class="text-col">Chủ hộ</th>
+            <th class="num-col">Diện tích (m²)</th>
+            <th class="num-col">Phải nộp (VNĐ)</th>
+            <th class="num-col">Đã nộp (VNĐ)</th>
+            <th class="num-col">Còn nợ (VNĐ)</th>
+            <th class="text-col">Trạng thái đóng phí</th>
+            <th class="num-col">Đóng góp tự nguyện</th>
+            <th class="num-col">GD chờ duyệt</th>
+            <th class="center-col pe-3">Chi tiết</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          {% set inv = r.invoice %}
+          <tr>
+            <td class="text-col ps-3 fw-semibold">{{ r.household.apartment.apartment_number }}</td>
+            <td class="text-col">{{ r.head.full_name if r.head else '—' }}</td>
+            <td class="num-col">{{ inv.area_sqm_snapshot|area }}</td>
+            <td class="num-col">{{ inv.total_amount|vnd }}</td>
+            <td class="num-col text-success">{{ inv.paid_amount|vnd }}</td>
+            <td class="num-col fw-bold {% if inv.remaining_debt > 0 %}text-danger{% endif %}">{{ inv.remaining_debt|vnd }}</td>
+            <td class="text-col">{{ render_status_badge(inv.status) }}</td>
+            <td class="num-col">{{ r.voluntary_confirmed|vnd }}</td>
+            <td class="num-col">{{ r.pending_count }}</td>
+            <td class="center-col pe-3">
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalHS{{ inv.id }}">Xem</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Không tìm thấy hộ gia đình phù hợp", "", icon="bi-card-checklist") }}
+    {% endif %}
+  </div>
+</div>
+
+{% for r in rows %}
+{% set inv = r.invoice %}
+<div class="modal fade" id="modalHS{{ inv.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Chi tiết nghĩa vụ phí Căn hộ {{ r.household.apartment.apartment_number }} – Kỳ {{ selected_period.display_name }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body small">
+        <h4 class="h6 fw-semibold">1. Chi tiết phí bắt buộc kỳ {{ selected_period.display_name }}</h4>
+        <ul>
+          {% for it in inv.items %}
+          <li>{{ it.fee_name_snapshot }}: {{ it.area_sqm_snapshot|area }} m² × {{ it.unit_price_snapshot|vnd }} đ = <strong>{{ it.amount|vnd }} VNĐ</strong></li>
+          {% endfor %}
+        </ul>
+        <h4 class="h6 fw-semibold mt-3">2. Các giao dịch phí bắt buộc của kỳ</h4>
+        {% if inv.allocations %}
+        <ul>
+          {% for a in inv.allocations %}
+          <li><code>{{ a.payment.receipt_code or a.payment.transaction_code }}</code> – {{ a.allocated_amount|vnd }} VNĐ ({{ a.payment.payment_method|status_label }}) &bull; {{ render_status_badge(a.payment.status) }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="text-muted">Chưa có giao dịch thanh toán trong kỳ này.</p>{% endif %}
+
+        <h4 class="h6 fw-semibold mt-3">3. Các khoản đóng góp tự nguyện của hộ</h4>
+        {% if r.voluntary_list %}
+        <ul>
+          {% for vp in r.voluntary_list %}
+          <li>{{ vp.fee_type.name if vp.fee_type else '' }}: <strong>{{ vp.amount|vnd }} VNĐ</strong> ({{ vp.payment_date|date_vn }}) &bull; {{ render_status_badge(vp.status) }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="text-muted">Hộ chưa có giao dịch đóng góp tự nguyện.</p>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

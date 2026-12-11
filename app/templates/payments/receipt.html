@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Biên lai {{ payment.receipt_code }}{% endblock %}
+{% block page_title %}Biên lai thu tiền điện tử{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 no-print">
+  {% if current_user.role == ROLE_BQT %}
+    {% set back_url = url_for('payments.reconcile_voluntary') if payment.payment_type == 'VOLUNTARY' else url_for('payments.reconcile_mandatory') %}
+  {% else %}
+    {% set back_url = url_for('payments.history') %}
+  {% endif %}
+  <a href="{{ back_url }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Quay lại
+  </a>
+  <button type="button" class="btn btn-primary btn-sm" onclick="BlueMoon.printReport()">
+    <i class="bi bi-printer me-1"></i>In / Lưu tệp PDF
+  </button>
+</div>
+
+<div class="card bm-card mx-auto" style="max-width: 780px;">
+  <div class="card-body p-4 p-md-5">
+    <div class="d-flex justify-content-between border-bottom pb-3 mb-4">
+      <div>
+        <div class="fw-bold text-uppercase">BAN QUẢN TRỊ CHUNG CƯ BLUEMOON</div>
+        <div class="small text-muted">Ngã tư Văn Phú, Hà Đông, Hà Nội</div>
+      </div>
+      <div class="text-end">
+        <div class="fw-bold text-uppercase text-primary">BIÊN LAI ĐIỆN TỬ</div>
+        <div class="small">Số biên lai: <strong>{{ payment.receipt_code }}</strong></div>
+      </div>
+    </div>
+
+    <div class="text-center mb-4">
+      <h2 class="h5 fw-bold text-uppercase mb-1">
+        BIÊN LAI XÁC NHẬN {{ 'THU PHÍ BẮT BUỘC' if payment.payment_type == 'MANDATORY' else 'ĐÓNG GÓP TỰ NGUYỆN' }}
+      </h2>
+      <div class="small text-muted">Mã giao dịch: <code>{{ payment.transaction_code }}</code></div>
+    </div>
+
+    {% set head = payment.household.head_resident %}
+    <table class="table table-bordered small mb-4">
+      <tbody>
+        <tr>
+          <th class="bg-light" style="width: 34%;">Số căn hộ / Mã hộ gia đình</th>
+          <td><strong>Căn hộ {{ payment.household.apartment.apartment_number }}</strong> ({{ payment.household.household_code }})</td>
+        </tr>
+        <tr>
+          <th class="bg-light">Chủ hộ đại diện</th>
+          <td>{{ head.full_name if head else '—' }}</td>
+        </tr>
+        <tr>
+          <th class="bg-light">Nội dung khoản nộp</th>
+          <td>
+            {% if payment.payment_type == 'VOLUNTARY' and payment.fee_type %}
+              Ủng hộ {{ payment.fee_type.name }}
+            {% else %}
+              Thanh toán phí bắt buộc kỳ:
+              {% for a in payment.allocations %}
+                <strong>{{ a.invoice.billing_period.display_name }}</strong> ({{ a.allocated_amount|vnd }} đ){% if not loop.last %}; {% endif %}
+              {% endfor %}
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th class="bg-light">Số tiền đã xác nhận</th>
+          <td class="fs-5 fw-bold text-primary">{{ payment.amount|vnd }} VNĐ</td>
+        </tr>
+        <tr>
+          <th class="bg-light">Phương thức nộp</th>
+          <td>{{ payment.payment_method|status_label }} {% if payment.bank_ref_code %}&bull; Mã NH: <code>{{ payment.bank_ref_code }}</code>{% endif %}</td>
+        </tr>
+        <tr>
+          <th class="bg-light">Ngày thu / chuyển khoản</th>
+          <td>{{ payment.payment_date|date_vn }}</td>
+        </tr>
+        <tr>
+          <th class="bg-light">Ghi chú</th>
+          <td>{{ payment.notes or 'Không có' }}</td>
+        </tr>
+        <tr>
+          <th class="bg-light">Trạng thái đối soát</th>
+          <td>
+            {% if payment.payment_type == 'VOLUNTARY' %}
+              <span class="badge bg-success-subtle text-success-emphasis px-3 py-1 fw-bold">ĐÃ XÁC NHẬN ĐÓNG GÓP</span>
+            {% else %}
+              {% set ns = namespace(has_remaining=false) %}
+              {% for a in payment.allocations %}
+                {% if a.invoice.remaining_debt > 0 %}{% set ns.has_remaining = true %}{% endif %}
+              {% endfor %}
+              {% if ns.has_remaining %}
+                <span class="badge bg-info-subtle text-info-emphasis px-3 py-1 fw-bold">ĐÃ XÁC NHẬN THU (THANH TOÁN MỘT PHẦN)</span>
+              {% else %}
+                <span class="badge bg-success-subtle text-success-emphasis px-3 py-1 fw-bold">ĐÃ XÁC NHẬN THU ĐỦ</span>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="row text-center small mt-4">
+      <div class="col-6">
+        <strong>Đại diện Hộ gia đình</strong>
+        <div class="text-muted fst-italic">(Chứng từ điện tử)</div>
+        <div class="mt-4 fw-semibold">{{ head.full_name if head else '' }}</div>
+      </div>
+      <div class="col-6">
+        <strong>TM. Ban quản trị Chung cư BlueMoon</strong>
+        <div class="text-muted fst-italic">(Xác nhận lúc {{ payment.confirmed_at|datetime_vn }})</div>
+        <div class="mt-4 fw-semibold">{{ payment.confirmer.full_name if payment.confirmer else 'Ban quản trị' }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

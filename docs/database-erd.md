@@ -91,8 +91,8 @@ erDiagram
         INTEGER id PK
         INTEGER household_id FK "NOT NULL -> households.id (RESTRICT)"
         VARCHAR full_name "VARCHAR(100) NOT NULL"
-        DATE date_of_birth "NULLABLE (cho phep NULL voi TEMPORARY_RESIDENCE)"
-        VARCHAR gender "VARCHAR(10) NULLABLE: MALE | FEMALE"
+        DATE date_of_birth "NOT NULL (bat buoc cho moi nhan khau)"
+        VARCHAR gender "VARCHAR(10) NOT NULL: MALE | FEMALE"
         VARCHAR cccd UK "VARCHAR(12) NULLABLE (tre duoi 14 tuoi)"
         VARCHAR relationship_to_head "VARCHAR(50) NOT NULL"
         BOOLEAN is_head "NOT NULL DEFAULT 0"
@@ -265,7 +265,7 @@ erDiagram
 | 1 | `users` | `User` | `auth` (TV1) | `UC01`–`UC04`: Xác thực phiên, đăng ký cư dân, đổi mật khẩu, đồng bộ liên hệ & khóa tự động khi hộ rời đi |
 | 2 | `apartments` | `Apartment` | `residents` (TV2) | `UC05`, `UC06`, `UC11`, `UC13`: Danh mục căn hộ, diện tích sở hữu `area_sqm`, `@hybrid_property status` |
 | 3 | `households` | `Household` | `residents` (TV2) | `UC05`, `UC06`, `UC10`, `UC11`, `UC13`–`UC22`: Sổ hộ khẩu gắn căn hộ, gốc cô lập dữ liệu Cư dân |
-| 4 | `residents` | `Resident` | `residents` (TV2) | `UC02`, `UC07`–`UC11`: Nhân khẩu thường trú, tạm trú (`date_of_birth`/`gender` nullable), tạm vắng |
+| 4 | `residents` | `Resident` | `residents` (TV2) | `UC02`, `UC07`–`UC11`: Nhân khẩu thường trú, tạm trú, tạm vắng (bắt buộc `date_of_birth` & `gender`; CCCD bắt buộc từ đủ 14 tuổi) |
 | 5 | `household_histories` | `HouseholdHistory` | `residents` (TV2) | `UC06`, `UC10`: Nhật ký bất biến các biến động cấp hộ (`MOVE_OUT`, `CHANGE_HEAD`, `SPLIT`) |
 | 6 | `resident_histories` | `ResidentHistory` | `residents` (TV2) | `UC06`–`UC08`, `UC10`: Nhật ký biến động nhân khẩu (`ADD`, `MOVE_OUT`, `DECEASED`, `SPLIT`) |
 | 7 | `temporary_residences` | `TemporaryResidence` | `residents` (TV2) | `UC09`, `UC10`, `UC11`: Hồ sơ đăng ký tạm trú / khai báo tạm vắng có thời hạn |

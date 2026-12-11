@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_empty_state, render_stepper %}
+
+{% block title %}Lập kỳ phí bắt buộc{% endblock %}
+{% block page_title %}Lập danh sách khoản phí bắt buộc theo kỳ{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Khoản thu &amp; Thông báo</li>
+    <li class="breadcrumb-item active" aria-current="page">Lập kỳ phí bắt buộc</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+{% if last_batch %}
+<div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 small mb-3">
+  <div>
+    <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+    Đợt thông báo <code>{{ last_batch }}</code> đã được phát hành tới Cổng thông tin Cư dân.
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('fees.print_notices', batch_code=last_batch, period_id=last_period_id) if last_period_id else url_for('fees.print_notices', batch_code=last_batch) }}" target="_blank" class="btn btn-success btn-sm">
+      <i class="bi bi-printer me-1" aria-hidden="true"></i>In / Lưu Phiếu báo phí PDF
+    </a>
+    <a href="{{ url_for('fees.send_notifications') }}" class="btn btn-outline-success btn-sm">Xem nhật ký thông báo</a>
+  </div>
+</div>
+{% endif %}
+
+{{ render_stepper(
+  ["Thiết lập kỳ & khoản phí", "Xem trước bảng tính công nợ", "Chốt kỳ & Phát hành thông báo"],
+  current_step=(2 if preview else 1)
+) }}
+
+<div class="card bm-card mb-4">
+  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-calculator me-2 text-primary" aria-hidden="true"></i>Thiết lập &amp; Tính phí tự động theo diện tích căn hộ</h2>
+    <a href="{{ url_for('fees.categories') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-sliders me-1" aria-hidden="true"></i>Cấu hình đơn giá
+    </a>
+  </div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('fees.billing_periods') }}" data-no-loading>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium">Tháng <span class="text-danger">*</span></label>
+          <select name="month" class="form-select form-select-sm">
+            {% for m in range(1, 13) %}
+            <option value="{{ m }}" {% if sel_month == m %}selected{% endif %}>Tháng {{ "%02d"|format(m) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium">Năm <span class="text-danger">*</span></label>
+          <input type="number" name="year" value="{{ sel_year }}" min="2020" max="2100" class="form-control form-control-sm" required>
+        </div>
+        <div class="col-12 col-md-3">
+          <label class="form-label small fw-medium">Hạn thanh toán <span class="text-danger">*</span></label>
+          <input type="date" name="due_date" value="{{ sel_due }}" class="form-control form-control-sm" required>
+        </div>
+        <div class="col-12 col-md-5">
+          <label class="form-label small fw-medium d-block">Khoản phí bắt buộc áp dụng <span class="text-danger">*</span></label>
+          <div class="d-flex flex-wrap gap-3 p-2 border rounded bg-light small">
+            {% if open_mandatory %}
+              {% for f in open_mandatory %}
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" name="fee_ids" value="{{ f.id }}" id="bf{{ f.id }}"
+                       {% if f.id in sel_fee_ids %}checked{% endif %}>
+                <label class="form-check-label fw-medium" for="bf{{ f.id }}">
+                  {{ f.name }} ({{ f.unit_price|vnd }} đ/m²)
+                </label>
+              </div>
+              {% endfor %}
+            {% else %}
+              <span class="text-muted">Hiện chưa có khoản phí bắt buộc nào đang mở.</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <button type="submit" class="btn btn-primary btn-sm" {% if not open_mandatory %}disabled{% endif %}>
+          <i class="bi bi-eye me-1" aria-hidden="true"></i>Tính phí &amp; Xem trước
+        </button>
+        <span class="text-muted small">
+          <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>Hệ thống tự động gợi ý kỳ kế tiếp chưa chốt ({{ "%02d"|format(sel_month) }}/{{ sel_year }}).
+        </span>
+      </div>
+    </form>
+
+    {% if preview %}
+    <hr class="my-4">
+    <form method="post" action="{{ url_for('fees.commit_billing_period') }}"
+          data-confirm-title="Xác nhận chốt kỳ thu phí {{ preview.display_name }}"
+          data-confirm-message="Sau khi chốt, phiếu công nợ sẽ được tạo chính thức cho {{ preview.rows|length }} hộ gia đình và đơn giá kỳ này sẽ được khóa cố định."
+          data-confirm-btn="Xác nhận chốt"
+          data-confirm-variant="success">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="month" value="{{ preview.month }}">
+      <input type="hidden" name="year" value="{{ preview.year }}">
+      <input type="hidden" name="due_date" value="{{ preview.due_date.isoformat() }}">
+      {% for fid in preview.fee_ids %}
+      <input type="hidden" name="fee_ids" value="{{ fid }}">
+      {% endfor %}
+
+      <div class="alert alert-primary border-0 bg-primary-subtle text-primary-emphasis small mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <strong>Bảng xem trước kỳ {{ preview.display_name }} ({{ preview.rows|length }} hộ đang cư trú):</strong>
+            Phát sinh kỳ này: <strong>{{ preview.total_period|vnd }} VNĐ</strong> &bull;
+            Nợ kỳ trước (tham chiếu): <strong>{{ preview.total_prior|vnd }} VNĐ</strong> &bull;
+            Tổng cộng: <strong>{{ preview.grand_total|vnd }} VNĐ</strong>
+          </div>
+          <button type="submit" class="btn btn-success btn-sm fw-semibold">
+            <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Chốt danh sách kỳ thu {{ preview.display_name }}
+          </button>
+        </div>
+        <div class="border-top border-primary-subtle pt-2 mt-2 row g-2 align-items-center">
+          <div class="col-12 col-lg-6">
+            <div class="form-check form-switch mb-0">
+              <input class="form-check-input" type="checkbox" role="switch" id="commit-auto-notify" name="auto_notify" value="1" checked onchange="toggleCommitNote()">
+              <label class="form-check-label fw-semibold" for="commit-auto-notify">
+                Tự động phát hành thông báo thu phí tới toàn bộ cư dân ngay sau khi chốt kỳ
+              </label>
+            </div>
+          </div>
+          <div class="col-12 col-lg-6" id="commit-note-wrap">
+            <input type="text" name="notif_note" maxlength="1000" class="form-control form-control-sm bg-white"
+                   placeholder="Ghi chú kèm thông báo (không bắt buộc, VD: Cú pháp chuyển khoản [Căn hộ] TTP {{ '%02d%04d'|format(preview.month, preview.year) }})">
+          </div>
+        </div>
+      </div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="center-col">STT</th>
+            <th class="text-col">Số căn hộ – Mã hộ</th>
+            <th class="text-col">Chủ hộ</th>
+            <th class="num-col">Diện tích (m²)</th>
+            <th class="num-col">Chi tiết từng khoản phí (VNĐ)</th>
+            <th class="num-col">Nợ kỳ trước (VNĐ)</th>
+            <th class="num-col">Tổng cộng phải thu (VNĐ)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in preview.rows %}
+          <tr>
+            <td class="center-col">{{ loop.index }}</td>
+            <td class="text-col fw-semibold">{{ r.household.apartment.apartment_number }} – {{ r.household.household_code }}</td>
+            <td class="text-col">{{ r.head.full_name if r.head else '—' }}</td>
+            <td class="num-col">{{ r.area|area }}</td>
+            <td class="num-col">
+              {% for it in r["items"] %}
+                {{ it.fee_type.name }}: <strong>{{ it.amount|vnd }}</strong>{% if not loop.last %}; {% endif %}
+              {% endfor %}
+            </td>
+            <td class="num-col text-danger">{{ r.previous_debt|vnd }}</td>
+            <td class="num-col fw-bold text-dark">{{ r.grand_total|vnd }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Danh sách các kỳ đã chốt -->
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="d-flex align-items-center gap-2">
+      <h3 class="h6 fw-bold mb-0">Các kỳ thu phí bắt buộc đã chốt ({{ period_rows|length }} kỳ)</h3>
+      {% if overdue_period_count > 0 %}
+      <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis">
+        <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>{{ overdue_period_count }} kỳ quá hạn còn nợ
+      </span>
+      {% endif %}
+    </div>
+    <a href="{{ url_for('fees.send_notifications') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Nhật ký thông báo
+    </a>
+  </div>
+  <div class="card-body p-0">
+    {% if period_rows %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="center-col ps-3">Kỳ thu phí</th>
+            <th class="center-col">Hạn nộp &amp; Tình trạng</th>
+            <th class="num-col">Số hộ</th>
+            <th class="num-col">Tổng phải thu</th>
+            <th class="num-col">Đã thu / Còn nợ</th>
+            <th class="center-col">Tiến độ &amp; Thông báo</th>
+            <th class="center-col pe-3">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in period_rows %}
+          {% set p = row.period %}
+          <tr>
+            <td class="center-col ps-3 fw-bold">{{ p.display_name }}</td>
+            <td class="center-col">
+              <div>{{ p.due_date|date_vn }}</div>
+              {% if row.remaining == 0 %}
+                <span class="badge rounded-pill bg-success-subtle text-success-emphasis">Đã thu đủ</span>
+              {% elif row.is_overdue %}
+                <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis">Quá hạn ({{ row.unpaid_hh }} hộ nợ)</span>
+              {% else %}
+                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis">Đang thu ({{ row.unpaid_hh }} hộ nợ)</span>
+              {% endif %}
+            </td>
+            <td class="num-col">{{ row.household_count }}</td>
+            <td class="num-col fw-semibold">{{ row.expected|vnd }}</td>
+            <td class="num-col">
+              <div class="text-success fw-semibold">{{ row.collected|vnd }}</div>
+              <div class="{% if row.remaining > 0 %}text-danger{% else %}text-muted{% endif %} small">{{ row.remaining|vnd }}</div>
+            </td>
+            <td class="center-col" style="min-width: 150px;">
+              <div class="d-flex justify-content-between small mb-1">
+                <span class="text-muted">Thu {{ row.pct }}%</span>
+                {% if row.batch_count > 0 %}
+                <span class="text-primary">{{ row.batch_count }} đợt TB</span>
+                {% else %}
+                <span class="text-muted">Chưa gửi TB</span>
+                {% endif %}
+              </div>
+              <div class="progress" style="height: 6px;">
+                <div class="progress-bar {% if row.remaining == 0 %}bg-success{% elif row.is_overdue %}bg-danger{% else %}bg-primary{% endif %}"
+                     style="width: {{ row.pct }}%"></div>
+              </div>
+            </td>
+            <td class="center-col pe-3 text-nowrap">
+              {% if row.unpaid_hh > 0 %}
+              <button type="button"
+                      class="btn {% if row.is_overdue %}btn-danger{% else %}btn-outline-primary{% endif %} btn-sm"
+                      onclick="openQuickPeriodNotif({{ p.id }}, {{ p.display_name|tojson }}, {{ (row.batch_count > 0)|tojson }}, {{ row.is_overdue|tojson }})">
+                <i class="bi bi-megaphone me-1" aria-hidden="true"></i>{{ 'Nhắc nợ' if row.batch_count > 0 else 'Gửi thông báo' }}
+              </button>
+              {% endif %}
+              {% if row.latest_batch %}
+              <a href="{{ url_for('fees.print_notices', batch_code=row.latest_batch, period_id=p.id) }}" target="_blank" class="btn btn-outline-secondary btn-sm" title="In phiếu báo phí đợt gần nhất">
+                <i class="bi bi-printer me-1" aria-hidden="true"></i>In phiếu
+              </a>
+              {% else %}
+              <a href="{{ url_for('fees.send_notifications', period_id=p.id) }}" class="btn btn-outline-secondary btn-sm">
+                Soạn chi tiết
+              </a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Chưa có kỳ thu phí nào được chốt", "", icon="bi-calendar2-check") }}
+    {% endif %}
+  </div>
+</div>
+
+<!-- Modal Gửi thông báo / Nhắc nợ nhanh ngay trên trang Lập kỳ -->
+<div class="modal fade" id="modalQuickPeriodNotif" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold"><i class="bi bi-megaphone me-2 text-primary" aria-hidden="true"></i>Phát hành thông báo / Nhắc nợ kỳ <span id="qp-period-label"></span></h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form method="post" action="{{ url_for('fees.send_notifications') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="source_type" value="MANDATORY">
+        <input type="hidden" name="billing_period_id" id="qp-period-id" value="">
+        <input type="hidden" name="next_url" value="{{ url_for('fees.billing_periods') }}">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Phạm vi hộ nhận <span class="text-danger">*</span></label>
+              <select name="target_scope" id="qp-scope" class="form-select form-select-sm" onchange="toggleQpManual()">
+                <option value="ALL">Tất cả hộ đang cư trú</option>
+                <option value="DEBT_ONLY">Chỉ các hộ còn nợ phí kỳ này</option>
+                <option value="MANUAL">Chọn thủ công từng hộ</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Hạn nộp <span class="text-danger">*</span></label>
+              <input type="date" name="due_date" id="qp-due-date" value="{{ min_due_iso }}" min="{{ min_due_iso }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12 d-none" id="qp-manual-wrap">
+              <label class="form-label small fw-medium">Chọn các hộ gia đình nhận thông báo <span class="text-danger">*</span></label>
+              <div class="p-2 border rounded bg-light d-flex flex-wrap gap-3 small">
+                {% for hh in active_households %}
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" name="household_ids" value="{{ hh.id }}" id="qphh{{ hh.id }}">
+                  <label class="form-check-label" for="qphh{{ hh.id }}">Căn {{ hh.apartment.apartment_number }}</label>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-medium">Tiêu đề thông báo <span class="text-danger">*</span></label>
+              <input type="text" name="title" id="qp-title" maxlength="180" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-medium">Thông tin tài khoản ngân hàng BQT <span class="text-danger">*</span></label>
+              <input type="text" name="bank_info" maxlength="250" value="{{ default_bank }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-medium">Ghi chú hướng dẫn bổ sung</label>
+              <textarea name="note" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="VD: Đề nghị quý hộ gia đình hoàn thành nghĩa vụ nộp phí trước hạn..."></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-sm">
+            <i class="bi bi-send me-1" aria-hidden="true"></i>Phát hành thông báo
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleCommitNote() {
+  const chk = document.getElementById("commit-auto-notify");
+  const wrap = document.getElementById("commit-note-wrap");
+  if (chk && wrap) {
+    wrap.classList.toggle("d-none", !chk.checked);
+  }
+}
+
+function toggleQpManual() {
+  const isMan = document.getElementById("qp-scope").value === "MANUAL";
+  document.getElementById("qp-manual-wrap").classList.toggle("d-none", !isMan);
+}
+
+function openQuickPeriodNotif(periodId, displayName, hasPriorBatch, isOverdue) {
+  document.getElementById("qp-period-id").value = periodId;
+  document.getElementById("qp-period-label").textContent = displayName;
+  const scopeEl = document.getElementById("qp-scope");
+  scopeEl.value = hasPriorBatch ? "DEBT_ONLY" : "ALL";
+  toggleQpManual();
+  const titleEl = document.getElementById("qp-title");
+  if (isOverdue) {
+    titleEl.value = "Thông báo nhắc nộp phí quá hạn kỳ " + displayName;
+  } else if (hasPriorBatch) {
+    titleEl.value = "Thông báo nhắc hoàn thành phí vận hành kỳ " + displayName;
+  } else {
+    titleEl.value = "Thông báo nộp phí vận hành kỳ " + displayName;
+  }
+  const modalEl = document.getElementById("modalQuickPeriodNotif");
+  if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
+</script>
+{% endblock %}

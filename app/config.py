@@ -31,7 +31,8 @@ class Config:
     BCRYPT_LOG_ROUNDS = max(10, int(os.getenv("BCRYPT_LOG_ROUNDS", "12")))
 
     # Tải lên ảnh minh chứng chuyển khoản (JPG, JPEG, PNG, PDF; tối đa 5 MB)
-    UPLOAD_FOLDER = os.path.join(BASE_DIR, "app", "static", "uploads")
+    # Lưu ngoài thư mục static để bắt buộc kiểm tra phân quyền (BQT / đúng chủ hộ)
+    UPLOAD_FOLDER = os.path.join(INSTANCE_DIR, "uploads")
     MAX_UPLOAD_MB = max(1, int(os.getenv("MAX_UPLOAD_MB", "5")))
     MAX_CONTENT_LENGTH = MAX_UPLOAD_MB * 1024 * 1024
     ALLOWED_UPLOAD_EXTENSIONS = {"jpg", "jpeg", "png", "pdf"}

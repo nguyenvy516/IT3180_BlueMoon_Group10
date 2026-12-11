@@ -199,7 +199,11 @@
 
       if (form.dataset.bmConfirmed === "true") {
         delete form.dataset.bmConfirmed;
-        dirtyForms.delete(form);
+        if (form.hasAttribute("data-bypass-dirty") || (form.getAttribute("action") || "").includes("/logout")) {
+          dirtyForms.clear();
+        } else {
+          dirtyForms.delete(form);
+        }
         applySubmitLoading(form);
         return;
       }
@@ -208,6 +212,9 @@
         e.preventDefault();
         openConfirmFor(form, function () {
           form.dataset.bmConfirmed = "true";
+          if (form.hasAttribute("data-bypass-dirty") || (form.getAttribute("action") || "").includes("/logout")) {
+            dirtyForms.clear();
+          }
           if (typeof form.requestSubmit === "function") {
             form.requestSubmit();
           } else {

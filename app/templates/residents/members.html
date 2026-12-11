@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_status_badge, render_empty_state, render_table_toolbar %}
+
+{% block title %}Nhân khẩu &amp; Biến động{% endblock %}
+{% block page_title %}Nhân khẩu &amp; Biến động{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Quản lý dân cư</li>
+    <li class="breadcrumb-item active" aria-current="page">Nhân khẩu &amp; Biến động</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div>
+    <h2 class="h5 fw-bold mb-1">Quản lý Nhân khẩu trong hộ</h2>
+    <p class="text-muted small mb-0">Tiếp nhận nhân khẩu mới, cập nhật định danh và lưu vết lịch sử biến động cư trú</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalMemberHistory">
+      <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Lịch sử biến động nhân khẩu
+    </button>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalAddMember">
+      <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Thêm nhân khẩu
+    </button>
+  </div>
+</div>
+
+{% call render_table_toolbar(
+  url_for('residents.members'),
+  search_value=q,
+  search_placeholder="Tìm họ tên, CCCD, căn hộ...",
+  reset_url=url_for('residents.members'),
+  has_filters=(selected_hh_id is not none)
+) %}
+  <div class="col-12 col-sm-6 col-md-4">
+    <label for="filter-hh" class="form-label small fw-medium mb-1">Lọc theo hộ gia đình</label>
+    <select id="filter-hh" name="household_id" class="form-select form-select-sm">
+      <option value="">Tất cả hộ gia đình</option>
+      {% for hh in active_households %}
+      <option value="{{ hh.id }}" {% if selected_hh_id == hh.id %}selected{% endif %}>
+        Căn {{ hh.apartment.apartment_number }} – {{ hh.household_code }}
+      </option>
+      {% endfor %}
+    </select>
+  </div>
+{% endcall %}
+
+<div class="card bm-card">
+  <div class="card-body p-0">
+    {% if residents %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="center-col ps-3">STT</th>
+            <th class="text-col">Căn hộ – Mã hộ</th>
+            <th class="text-col">Họ và tên</th>
+            <th class="center-col">Ngày sinh &amp; Giới tính</th>
+            <th class="text-col">Số CCCD / Định danh</th>
+            <th class="text-col">Quan hệ với chủ hộ</th>
+            <th class="text-col">Trạng thái cư trú</th>
+            <th class="center-col pe-3">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in residents %}
+          {% set is_active_res = r.residence_status in ('PERMANENT', 'TEMPORARY_RESIDENCE', 'TEMPORARY_ABSENCE') %}
+          <tr class="{% if not is_active_res %}opacity-75{% endif %}">
+            <td class="center-col ps-3">{{ loop.index }}</td>
+            <td class="text-col fw-semibold">{{ r.household.apartment.apartment_number }} – {{ r.household.household_code }}</td>
+            <td class="text-col fw-semibold">{{ r.full_name }}</td>
+            <td class="center-col">
+              {{ r.date_of_birth|date_vn if r.date_of_birth else '—' }}
+              {% if r.gender %}– {{ r.gender|status_label }}{% endif %}
+            </td>
+            <td class="text-col">{{ r.cccd or 'Chưa cấp' }}</td>
+            <td class="text-col">{{ r.relationship_to_head }}</td>
+            <td class="text-col">{{ render_status_badge(r.residence_status) }}</td>
+            <td class="center-col pe-3 text-nowrap">
+              {% if is_active_res %}
+              <button type="button" class="btn btn-outline-secondary btn-sm"
+                      data-bs-toggle="modal" data-bs-target="#modalEditRes{{ r.id }}">Sửa</button>
+              <button type="button" class="btn btn-outline-danger btn-sm"
+                      data-bs-toggle="modal" data-bs-target="#modalChgRes{{ r.id }}">Biến động</button>
+              {% else %}
+              <span class="text-muted fst-italic">Đã lưu vết</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Không tìm thấy nhân khẩu phù hợp", "", icon="bi-people") }}
+    {% endif %}
+  </div>
+</div>
+
+<!-- Modal Thêm nhân khẩu -->
+<div class="modal fade" id="modalAddMember" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Thêm nhân khẩu mới vào hộ gia đình</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form method="post" action="{{ url_for('residents.create_member') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Thuộc hộ gia đình <span class="text-danger">*</span></label>
+              <select name="household_id" class="form-select form-select-sm" required>
+                {% for hh in active_households %}
+                <option value="{{ hh.id }}" {% if selected_hh_id == hh.id %}selected{% endif %}>
+                  Căn {{ hh.apartment.apartment_number }} – {{ hh.household_code }}
+                </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Họ và tên <span class="text-danger">*</span></label>
+              <input type="text" name="full_name" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Ngày sinh <span class="text-danger">*</span></label>
+              <input type="date" name="date_of_birth" max="{{ today_iso }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Giới tính <span class="text-danger">*</span></label>
+              <select name="gender" class="form-select form-select-sm">
+                <option value="MALE">Nam</option>
+                <option value="FEMALE">Nữ</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Quan hệ với chủ hộ <span class="text-danger">*</span></label>
+              <input type="text" name="relationship_to_head" class="form-control form-control-sm" placeholder="Vợ / Chồng / Con / Bố / Mẹ..." required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Số CCCD (Bắt buộc ≥ 14 tuổi)</label>
+              <input type="text" name="cccd" maxlength="12" class="form-control form-control-sm" placeholder="12 chữ số (trẻ nhỏ để trống)">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Số điện thoại</label>
+              <input type="text" name="phone" maxlength="10" class="form-control form-control-sm" placeholder="09xxxxxxxx">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Email</label>
+              <input type="email" name="email" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Quê quán</label>
+              <input type="text" name="hometown" value="Hà Nội" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Dân tộc</label>
+              <input type="text" name="ethnicity" value="Kinh" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Nghề nghiệp</label>
+              <input type="text" name="occupation" class="form-control form-control-sm">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu thông tin nhân khẩu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Sửa & Biến động cho từng nhân khẩu đang hoạt động -->
+{% for r in residents %}
+{% if r.residence_status in ('PERMANENT', 'TEMPORARY_RESIDENCE', 'TEMPORARY_ABSENCE') %}
+<div class="modal fade" id="modalEditRes{{ r.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Cập nhật nhân khẩu: {{ r.full_name }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form method="post" action="{{ url_for('residents.update_member', resident_id=r.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-medium">Họ và tên <span class="text-danger">*</span></label>
+              <input type="text" name="full_name" value="{{ r.full_name }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-medium">Ngày sinh <span class="text-danger">*</span></label>
+              <input type="date" name="date_of_birth" value="{{ r.date_of_birth.isoformat() if r.date_of_birth else '' }}" max="{{ today_iso }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-medium">Giới tính <span class="text-danger">*</span></label>
+              <select name="gender" class="form-select form-select-sm" required>
+                <option value="MALE" {% if r.gender == 'MALE' %}selected{% endif %}>Nam</option>
+                <option value="FEMALE" {% if r.gender == 'FEMALE' %}selected{% endif %}>Nữ</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Số CCCD</label>
+              <input type="text" name="cccd" maxlength="12" value="{{ r.cccd or '' }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Quan hệ với chủ hộ <span class="text-danger">*</span></label>
+              <input type="text" name="relationship_to_head" value="{{ r.relationship_to_head }}" class="form-control form-control-sm" {% if r.is_head %}readonly{% endif %} required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Số điện thoại</label>
+              <input type="text" name="phone" maxlength="10" value="{{ r.phone or '' }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Email</label>
+              <input type="email" name="email" value="{{ r.email or '' }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Quê quán</label>
+              <input type="text" name="hometown" value="{{ r.hometown or '' }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Dân tộc</label>
+              <input type="text" name="ethnicity" value="{{ r.ethnicity or 'Kinh' }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-medium">Nghề nghiệp</label>
+              <input type="text" name="occupation" value="{{ r.occupation or '' }}" class="form-control form-control-sm">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="modalChgRes{{ r.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Ghi nhận biến động nhân khẩu: {{ r.full_name }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form method="post" action="{{ url_for('residents.record_member_change', resident_id=r.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label small fw-medium">Loại biến động <span class="text-danger">*</span></label>
+            <select name="change_type" class="form-select form-select-sm">
+              <option value="MOVE_OUT">Chuyển đi nơi khác</option>
+              <option value="DECEASED">Qua đời</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-medium">Ngày biến động <span class="text-danger">*</span></label>
+            <input type="date" name="change_date" value="{{ today_iso }}" max="{{ today_iso }}" class="form-control form-control-sm" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-medium">Nơi chuyển đến / Lý do <span class="text-danger">*</span></label>
+            <input type="text" name="destination_or_reason" class="form-control form-control-sm" placeholder="Nhập địa chỉ chuyển đến hoặc lý do..." required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-danger btn-sm">Xác nhận biến động</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endfor %}
+
+<!-- Modal Lịch sử biến động nhân khẩu -->
+<div class="modal fade" id="modalMemberHistory" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Nhật ký lịch sử biến động nhân khẩu</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body p-0">
+        {% if res_histories %}
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0 small">
+            <thead>
+              <tr>
+                <th class="text-col ps-3">Mã biến động</th>
+                <th class="text-col">Họ tên &amp; CCCD</th>
+                <th class="text-col">Mã hộ – Căn hộ</th>
+                <th class="text-col">Loại biến động</th>
+                <th class="center-col">Ngày biến động</th>
+                <th class="text-col pe-3">Nơi đến / Lý do</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for h in res_histories %}
+              {% set robj = res_lookup.get(h.resident_id) %}
+              {% set hobj = hh_lookup.get(h.household_id) %}
+              <tr>
+                <td class="text-col ps-3"><code>{{ h.change_code }}</code></td>
+                <td class="text-col">{{ robj.full_name if robj else '' }} – {{ robj.cccd or 'Chưa cấp' if robj else '' }}</td>
+                <td class="text-col">{{ hobj.household_code if hobj else '' }} – {{ hobj.apartment.apartment_number if hobj else '' }}</td>
+                <td class="text-col">{{ h.change_type|status_label }}</td>
+                <td class="center-col">{{ h.change_date|date_vn }}</td>
+                <td class="text-col pe-3">{{ h.destination_or_reason }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+          {{ render_empty_state("Chưa phát sinh lịch sử biến động nhân khẩu", "", icon="bi-clock-history") }}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

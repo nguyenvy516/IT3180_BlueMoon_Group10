@@ -1,21 +1,126 @@
 {% extends "base.html" %}
+{% from "macros.html" import render_field %}
+
 {% block title %}Đăng ký tài khoản cư dân{% endblock %}
+{% block auth_container_width %}580px{% endblock %}
 
 {% block auth_content %}
 <div class="card bm-card shadow-sm">
-  <div class="card-body p-4">
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-      <span class="badge bg-primary-subtle text-primary-emphasis">{{ uc_code }}</span>
-      <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ owner }}</span>
+  <div class="card-body p-4 p-sm-5">
+    <div class="text-center mb-4">
+      <div class="d-inline-flex align-items-center justify-content-center rounded-4 text-white mb-3"
+           style="width: 52px; height: 52px; background: linear-gradient(135deg, #1E3A8A, #2563EB);" aria-hidden="true">
+        <i class="bi bi-person-plus-fill fs-4"></i>
+      </div>
+      <h1 class="h4 fw-bold text-dark mb-1">Đăng ký tài khoản Cư dân</h1>
+      <p class="text-muted small mb-0">
+        Nhập thông tin căn hộ và Số CCCD để hệ thống tự động đối chiếu hồ sơ cư trú và kích hoạt ngay
+      </p>
     </div>
-    <h1 class="h5 fw-bold mb-2">{{ uc_title }}</h1>
-    <p class="small text-muted mb-3">
-      Khung placeholder dành cho <strong>{{ owner }}</strong> hoàn thiện luồng tự đăng ký tài khoản cư dân
-      (đối chiếu Số căn hộ &amp; Số CCCD 12 chữ số của nhân khẩu Thường trú / Tạm vắng, kế thừa Họ tên chuẩn và kích hoạt ngay).
-    </p>
-    <a href="{{ url_for('auth.login') }}" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Quay lại Đăng nhập
-    </a>
+
+    <form method="post" action="{{ url_for('auth.register') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="row g-2">
+        <div class="col-sm-6">
+          {{ render_field(
+            "apartment_number",
+            "Số căn hộ",
+            value=form_data.apartment_number,
+            errors=errors,
+            required=True,
+            placeholder="Ví dụ: 0602"
+          ) }}
+        </div>
+        <div class="col-sm-6">
+          {{ render_field(
+            "cccd",
+            "Số CCCD (12 chữ số)",
+            value=form_data.cccd,
+            errors=errors,
+            required=True,
+            placeholder="001088004411"
+          ) }}
+        </div>
+      </div>
+
+      <div class="row g-2">
+        <div class="col-sm-6">
+          {{ render_field(
+            "phone",
+            "Số điện thoại",
+            value=form_data.phone,
+            errors=errors,
+            required=True,
+            placeholder="09xxxxxxxx"
+          ) }}
+        </div>
+        <div class="col-sm-6">
+          {{ render_field(
+            "email",
+            "Email cá nhân",
+            value=form_data.email,
+            input_type="email",
+            errors=errors,
+            required=True,
+            placeholder="ten@gmail.com"
+          ) }}
+        </div>
+      </div>
+
+      {{ render_field(
+        "username",
+        "Tên đăng nhập",
+        value=form_data.username,
+        errors=errors,
+        required=True,
+        placeholder="4–50 ký tự chữ không dấu, số, dấu '_'",
+        autocomplete="username"
+      ) }}
+
+      <div class="row g-2">
+        <div class="col-sm-6">
+          {{ render_field(
+            "password",
+            "Mật khẩu",
+            input_type="password",
+            errors=errors,
+            required=True,
+            placeholder="Tối thiểu 8 ký tự, chữ & số",
+            autocomplete="new-password"
+          ) }}
+        </div>
+        <div class="col-sm-6">
+          {{ render_field(
+            "confirm_password",
+            "Xác nhận mật khẩu",
+            input_type="password",
+            errors=errors,
+            required=True,
+            placeholder="Nhập lại mật khẩu",
+            autocomplete="new-password"
+          ) }}
+        </div>
+      </div>
+
+      <div class="d-grid gap-2 mt-2">
+        <button type="submit" class="btn btn-primary py-2 fw-semibold">
+          <i class="bi bi-check-circle me-1" aria-hidden="true"></i>Gửi đăng ký &amp; Kích hoạt
+        </button>
+        <a href="{{ url_for('auth.login') }}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Quay lại Đăng nhập
+        </a>
+      </div>
+    </form>
+
+    <hr class="my-4">
+    <div class="p-3 rounded-3 bg-light border small text-muted">
+      <div class="fw-semibold text-dark mb-1">Gợi ý hồ sơ căn hộ chưa có tài khoản (dữ liệu mẫu):</div>
+      <ul class="mb-0 ps-3">
+        <li>Căn hộ <code>0602</code> &bull; CCCD Chủ hộ: <code>001088004411</code> (Phạm Minh Tuấn)</li>
+        <li>Căn hộ <code>1502</code> &bull; CCCD Chủ hộ: <code>001086008811</code> (Phan Quốc Khánh)</li>
+      </ul>
+    </div>
   </div>
 </div>
 {% endblock %}

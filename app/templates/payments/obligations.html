@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_kpi_card, render_status_badge, render_empty_state %}
+
+{% block title %}Khoản thu &amp; Công nợ{% endblock %}
+{% block page_title %}Khoản thu &amp; Công nợ hộ gia đình{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Cổng thông tin Cư dân</li>
+    <li class="breadcrumb-item active" aria-current="page">Khoản thu &amp; Công nợ</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-12 col-md-4">
+    {{ render_kpi_card("Tổng dư nợ phí bắt buộc", total_debt|vnd ~ " đ", subtitle="Chỉ trừ nợ sau khi BQT đối soát xác nhận", icon="bi-receipt-cutoff", tone=("danger" if total_debt > 0 else "success")) }}
+  </div>
+  <div class="col-12 col-md-4">
+    {{ render_kpi_card("Đang chờ BQT xác nhận", total_pending|vnd ~ " đ", subtitle="Giao dịch trực tuyến đang đối soát", icon="bi-hourglass-split", tone="warning", href=url_for('payments.history')) }}
+  </div>
+  <div class="col-12 col-md-4">
+    {{ render_kpi_card("Dư nợ khả dụng có thể nộp", total_avail|vnd ~ " đ", subtitle="Sẵn sàng thanh toán trực tuyến", icon="bi-qr-code-scan", tone="primary", href=url_for('payments.pay_mandatory')) }}
+  </div>
+</div>
+
+<div class="card bm-card mb-4">
+  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-receipt me-2 text-primary" aria-hidden="true"></i>Phí bắt buộc &amp; Công nợ theo kỳ</h2>
+    <form method="get" action="{{ url_for('payments.obligations') }}" class="d-flex flex-wrap gap-2" data-no-loading>
+      <input type="text" name="period" value="{{ period_q }}" class="form-control form-control-sm" style="width: 130px;" placeholder="Kỳ MM/YYYY">
+      <select name="status" class="form-select form-select-sm" style="width: 165px;">
+        <option value="">Tất cả trạng thái</option>
+        <option value="UNPAID" {% if status_q == 'UNPAID' %}selected{% endif %}>Chưa đóng</option>
+        <option value="PARTIAL" {% if status_q == 'PARTIAL' %}selected{% endif %}>Đóng một phần</option>
+        <option value="PENDING" {% if status_q == 'PENDING' %}selected{% endif %}>Chờ BQT xác nhận</option>
+        <option value="PAID" {% if status_q == 'PAID' %}selected{% endif %}>Đã hoàn thành</option>
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm">Lọc</button>
+    </form>
+  </div>
+  <div class="card-body p-0">
+    {% if invoices %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="center-col ps-3">Kỳ thu phí</th>
+            <th class="num-col">Diện tích</th>
+            <th class="num-col">Phải nộp (VNĐ)</th>
+            <th class="num-col">Đã xác nhận (VNĐ)</th>
+            <th class="num-col">Chờ xác nhận (VNĐ)</th>
+            <th class="num-col">Còn nợ (VNĐ)</th>
+            <th class="center-col">Hạn nộp</th>
+            <th class="text-col">Trạng thái</th>
+            <th class="center-col pe-3">Bảng kê</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inv in invoices %}
+          <tr>
+            <td class="center-col ps-3 fw-bold">{{ inv.billing_period.display_name }}</td>
+            <td class="num-col">{{ inv.area_sqm_snapshot|area }} m²</td>
+            <td class="num-col">{{ inv.total_amount|vnd }}</td>
+            <td class="num-col text-success">{{ inv.paid_amount|vnd }}</td>
+            <td class="num-col text-warning">{{ inv.pending_amount|vnd }}</td>
+            <td class="num-col fw-bold {% if inv.remaining_debt > 0 %}text-danger{% endif %}">{{ inv.remaining_debt|vnd }}</td>
+            <td class="center-col">{{ inv.due_date|date_vn }}</td>
+            <td class="text-col">{{ render_status_badge(inv.status) }}</td>
+            <td class="center-col pe-3">
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalInv{{ inv.id }}">Chi tiết</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Chưa có dữ liệu khoản phí bắt buộc phù hợp", "", icon="bi-receipt") }}
+    {% endif %}
+  </div>
+</div>
+
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3">
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-heart me-2 text-success" aria-hidden="true"></i>Các đợt Đóng góp tự nguyện</h2>
+  </div>
+  <div class="card-body p-0">
+    {% if campaigns %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="text-col ps-3">Mã quỹ</th>
+            <th class="text-col">Tên quỹ / Đợt vận động</th>
+            <th class="center-col">Thời gian vận động</th>
+            <th class="num-col">Đã ủng hộ (Đã xác nhận)</th>
+            <th class="num-col">Đang chờ xác nhận</th>
+            <th class="text-col">Trạng thái đợt</th>
+            <th class="center-col pe-3">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in campaigns %}
+          <tr>
+            <td class="text-col ps-3"><code>{{ c.code }}</code></td>
+            <td class="text-col">
+              <strong>{{ c.name }}</strong>
+              <div class="text-muted" style="font-size: 0.76rem;">{{ c.description or '' }}</div>
+            </td>
+            <td class="center-col">{{ c.start_date|date_vn }} – {{ c.end_date|date_vn }}</td>
+            <td class="num-col text-success fw-semibold">{{ confirmed_by_fund.get(c.id, 0)|vnd }}</td>
+            <td class="num-col text-warning">{{ pending_by_fund.get(c.id, 0)|vnd }}</td>
+            <td class="text-col">
+              {% if c.status == 'OPEN' and not c.is_effective_open %}
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Hết hiệu lực</span>
+              {% else %}
+                {{ render_status_badge(c.status) }}
+              {% endif %}
+            </td>
+            <td class="center-col pe-3">
+              {% if c.is_effective_open %}
+              <a href="{{ url_for('payments.contribute_voluntary', fee_type_id=c.id) }}" class="btn btn-success btn-sm">Ủng hộ ngay</a>
+              {% else %}
+              <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Hiện chưa có đợt đóng góp tự nguyện nào", "", icon="bi-heart") }}
+    {% endif %}
+  </div>
+</div>
+
+{% for inv in invoices %}
+<div class="modal fade" id="modalInv{{ inv.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Bảng kê chi tiết phí kỳ {{ inv.billing_period.display_name }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <div class="table-responsive mb-3">
+          <table class="table table-sm table-bordered align-middle mb-0 small">
+            <thead class="table-light">
+              <tr>
+                <th class="text-col">Khoản phí</th>
+                <th class="num-col">Diện tích (m²)</th>
+                <th class="num-col">Đơn giá (VNĐ/m²)</th>
+                <th class="num-col">Thành tiền (VNĐ)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for it in inv.items %}
+              <tr>
+                <td class="text-col">{{ it.fee_name_snapshot }}</td>
+                <td class="num-col">{{ it.area_sqm_snapshot|area }}</td>
+                <td class="num-col">{{ it.unit_price_snapshot|vnd }}</td>
+                <td class="num-col fw-semibold">{{ it.amount|vnd }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="p-3 bg-light rounded border small">
+          <div>Tổng phải nộp kỳ này: <strong>{{ inv.total_amount|vnd }} VNĐ</strong></div>
+          <div>Đã xác nhận thanh toán: <strong class="text-success">{{ inv.paid_amount|vnd }} VNĐ</strong></div>
+          <div>Đang chờ BQT xác nhận: <strong class="text-warning">{{ inv.pending_amount|vnd }} VNĐ</strong></div>
+          <div>Số tiền còn nợ: <strong class="text-danger">{{ inv.remaining_debt|vnd }} VNĐ</strong></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+        {% if inv.available_debt > 0 %}
+        <a href="{{ url_for('payments.pay_mandatory', period_id=inv.billing_period_id) }}" class="btn btn-primary btn-sm">Thanh toán ngay</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endfor %}
+{% endblock %}

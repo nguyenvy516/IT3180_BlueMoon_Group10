@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_status_badge, render_empty_state %}
+
+{% block title %}Thu &amp; Đối soát quỹ tự nguyện{% endblock %}
+{% block page_title %}Thu trực tiếp &amp; Đối soát đóng góp tự nguyện{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Thu phí &amp; Đối soát</li>
+    <li class="breadcrumb-item active" aria-current="page">Thu &amp; Đối soát quỹ</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="card bm-card mb-4">
+  <div class="card-header bg-white border-bottom py-3">
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-heart-fill me-2 text-success" aria-hidden="true"></i>Ghi nhận đóng góp trực tiếp tại văn phòng</h2>
+  </div>
+  <div class="card-body">
+    {% if not open_funds %}
+    <div class="alert alert-light border small d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0">
+      <span><i class="bi bi-info-circle me-1 text-primary" aria-hidden="true"></i>Hiện không có quỹ đóng góp tự nguyện nào đang mở tiếp nhận.</span>
+      <a href="{{ url_for('fees.categories') }}" class="btn btn-outline-primary btn-sm">Mở đợt đóng góp mới</a>
+    </div>
+    {% else %}
+    <form method="post" action="{{ url_for('payments.reconcile_voluntary') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label small fw-medium">Quỹ đóng góp đang mở <span class="text-danger">*</span></label>
+          <select name="fee_type_id" class="form-select form-select-sm" required>
+            {% for f in open_funds %}
+            <option value="{{ f.id }}">{{ f.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-medium">Số căn hộ <span class="text-danger">*</span></label>
+          <input type="text" name="apartment_number" class="form-control form-control-sm" placeholder="VD: 12A05" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-medium">Số tiền (VNĐ) <span class="text-danger">*</span></label>
+          <input type="number" name="amount" min="1000" class="form-control form-control-sm" placeholder="200000" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-medium">Phương thức <span class="text-danger">*</span></label>
+          <select name="payment_method" class="form-select form-select-sm">
+            <option value="CASH">Tiền mặt</option>
+            <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-medium">Ngày thu <span class="text-danger">*</span></label>
+          <input type="date" name="payment_date" value="{{ today_iso }}" max="{{ today_iso }}" class="form-control form-control-sm" required>
+        </div>
+        <div class="col-md-9">
+          <input type="text" name="notes" maxlength="255" class="form-control form-control-sm" placeholder="Ghi chú thêm (không bắt buộc)...">
+        </div>
+        <div class="col-md-3">
+          <button type="submit" class="btn btn-success btn-sm w-100">
+            <i class="bi bi-check2-circle me-1"></i>Ghi nhận &amp; Sinh biên lai
+          </button>
+        </div>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card bm-card">
+  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-hourglass-split me-2 text-warning" aria-hidden="true"></i>Đối soát giao dịch đóng góp trực tuyến</h2>
+    <form method="get" action="{{ url_for('payments.reconcile_voluntary') }}" class="d-flex flex-wrap gap-2" data-no-loading>
+      <select name="fee_type_id" class="form-select form-select-sm" style="width: 190px;">
+        <option value="">Tất cả các quỹ</option>
+        {% for f in all_funds %}
+        <option value="{{ f.id }}" {% if filter_fund == f.id %}selected{% endif %}>{{ f.name }}</option>
+        {% endfor %}
+      </select>
+      <input type="text" name="apt" value="{{ filter_apt }}" class="form-control form-control-sm" style="width: 120px;" placeholder="Số căn hộ">
+      <select name="status" class="form-select form-select-sm" style="width: 170px;">
+        <option value="PENDING" {% if filter_status == 'PENDING' %}selected{% endif %}>Chờ BQT xác nhận</option>
+        <option value="CONFIRMED" {% if filter_status == 'CONFIRMED' %}selected{% endif %}>Đã xác nhận</option>
+        <option value="REJECTED" {% if filter_status == 'REJECTED' %}selected{% endif %}>Bị từ chối</option>
+        <option value="ALL" {% if filter_status == 'ALL' %}selected{% endif %}>Tất cả</option>
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm">Lọc</button>
+    </form>
+  </div>
+  <div class="card-body p-0">
+    {% if payments %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="text-col ps-3">Mã GD / Biên lai</th>
+            <th class="text-col">Khoản đóng góp</th>
+            <th class="text-col">Căn hộ &amp; Chủ hộ</th>
+            <th class="num-col">Số tiền (VNĐ)</th>
+            <th class="text-col">Phương thức &amp; Mã NH</th>
+            <th class="center-col">Thời điểm gửi</th>
+            <th class="text-col">Trạng thái</th>
+            <th class="center-col pe-3">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in payments %}
+          {% set head = p.household.head_resident %}
+          <tr>
+            <td class="text-col ps-3"><code>{{ p.receipt_code or p.transaction_code }}</code></td>
+            <td class="text-col">{{ p.fee_type.name if p.fee_type else '—' }}</td>
+            <td class="text-col">
+              <strong>{{ p.household.apartment.apartment_number }}</strong>
+              <div class="text-muted" style="font-size: 0.75rem;">{{ head.full_name if head else '' }}</div>
+            </td>
+            <td class="num-col fw-bold">{{ p.amount|vnd }}</td>
+            <td class="text-col">
+              {{ p.payment_method|status_label }}
+              {% if p.bank_ref_code %}<div class="text-muted" style="font-size: 0.74rem;">{{ p.bank_ref_code }}</div>{% endif %}
+            </td>
+            <td class="center-col">{{ p.created_at|datetime_vn }}</td>
+            <td class="text-col">{{ render_status_badge(p.status) }}</td>
+            <td class="center-col pe-3 text-nowrap">
+              {% if p.status == 'PENDING' %}
+              <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalRecV{{ p.id }}">Đối soát</button>
+              {% elif p.status == 'CONFIRMED' %}
+              <a href="{{ url_for('payments.receipt', payment_id=p.id) }}" target="_blank" class="btn btn-outline-secondary btn-sm">Biên lai</a>
+              {% else %}
+              <span class="text-muted small">{{ p.rejection_reason or 'Đã từ chối' }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ render_empty_state("Không có giao dịch đóng góp nào ở trạng thái đã chọn", "", icon="bi-check2-circle") }}
+    {% endif %}
+  </div>
+</div>
+
+{% for p in payments %}
+{% if p.status == 'PENDING' %}
+<div class="modal fade" id="modalRecV{{ p.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Đối soát đóng góp {{ p.transaction_code }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body small">
+        <div class="p-3 bg-light rounded border mb-3">
+          <div><strong>Quỹ đóng góp:</strong> {{ p.fee_type.name if p.fee_type else '' }}</div>
+          <div><strong>Căn hộ:</strong> {{ p.household.apartment.apartment_number }} ({{ p.household.household_code }})</div>
+          <div><strong>Số tiền khai báo:</strong> <span class="text-success fw-bold fs-6">{{ p.amount|vnd }} VNĐ</span></div>
+          <div><strong>Phương thức &amp; Mã NH:</strong> {{ p.payment_method|status_label }} &bull; <code>{{ p.bank_ref_code or '—' }}</code></div>
+          <div><strong>Lời nhắn:</strong> {{ p.notes or 'Không có' }}</div>
+          {% if p.proof_file %}
+          <div class="mt-2"><a href="{{ url_for('payments.view_proof', payment_id=p.id) }}" target="_blank" class="fw-semibold">Xem tệp ảnh biên lai cư dân tải lên</a></div>
+          {% endif %}
+        </div>
+        <div class="row g-3">
+          <div class="col-md-5">
+            <form method="post" action="{{ url_for('payments.approve_voluntary', payment_id=p.id) }}"
+                  data-confirm-title="Xác nhận giao dịch đóng góp"
+                  data-confirm-message="Xác nhận giao dịch {{ p.transaction_code }} đã nhận đủ {{ p.amount|vnd }} VNĐ?"
+                  data-confirm-btn="Đồng ý xác nhận"
+                  data-confirm-variant="success">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-success btn-sm w-100">
+                <i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận đủ tiền
+              </button>
+            </form>
+          </div>
+          <div class="col-md-7">
+            <form method="post" action="{{ url_for('payments.reject_voluntary', payment_id=p.id) }}" class="d-flex gap-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="text" name="rejection_reason" class="form-control form-control-sm" placeholder="Nhập lý do từ chối bắt buộc..." required>
+              <button type="submit" class="btn btn-danger btn-sm text-nowrap">Từ chối</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endfor %}
+{% endblock %}

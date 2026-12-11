@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_status_badge, render_empty_state %}
+
+{% block title %}Thống kê phí bắt buộc{% endblock %}
+{% block page_title %}Thống kê tình hình thu phí bắt buộc{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-decoration-none">Trang tổng quan</a></li>
+    <li class="breadcrumb-item">Thống kê báo cáo</li>
+    <li class="breadcrumb-item active" aria-current="page">Thống kê phí bắt buộc</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 no-print">
+  <div>
+    <h2 class="h5 fw-bold mb-1">Báo cáo Thống kê Tình hình Thu phí Bắt buộc</h2>
+    <p class="text-muted small mb-0">Số liệu thực thu chỉ tính các giao dịch đã được Ban quản trị đối soát xác nhận</p>
+  </div>
+  {% if stats and stats.rows %}
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('reports.export_mandatory_stats', from_period=from_code, to_period=to_code, fee_type_id=fee_type_id or '') }}" class="btn btn-success btn-sm">
+      <i class="bi bi-file-earmark-excel me-1"></i>Xuất Excel (.xlsx)
+    </a>
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="BlueMoon.printReport()">
+      <i class="bi bi-printer me-1"></i>In / Lưu PDF
+    </button>
+  </div>
+  {% endif %}
+</div>
+
+<form method="get" action="{{ url_for('reports.mandatory_stats') }}" class="card bm-card mb-3 no-print" data-no-loading>
+  <div class="card-body py-2 px-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Từ kỳ</label>
+        <select name="from_period" class="form-select form-select-sm">
+          {% for p in all_periods %}
+          <option value="{{ p.period_code }}" {% if from_code == p.period_code %}selected{% endif %}>{{ p.display_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-medium mb-1">Đến kỳ</label>
+        <select name="to_period" class="form-select form-select-sm">
+          {% for p in all_periods %}
+          <option value="{{ p.period_code }}" {% if to_code == p.period_code %}selected{% endif %}>{{ p.display_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label small fw-medium mb-1">Loại phí bắt buộc</label>
+        <select name="fee_type_id" class="form-select form-select-sm">
+          <option value="">Tất cả loại phí</option>
+          {% for f in mandatory_fees %}
+          <option value="{{ f.id }}" {% if fee_type_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Thống kê</button>
+        <a href="{{ url_for('reports.mandatory_stats') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+{% if error_msg %}
+<div class="alert alert-warning small">{{ error_msg }}</div>
+{% elif stats and stats.rows %}
+<div class="card bm-card mb-4">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th class="center-col ps-3">Kỳ thu phí</th>
+            <th class="num-col">Số hộ</th>
+            <th class="num-col">Hoàn thành</th>
+            <th class="num-col">Chờ duyệt</th>
+            <th class="num-col">Đóng 1 phần</th>
+            <th class="num-col">Chưa đóng</th>
+            <th class="num-col">Tổng phải thu (VNĐ)</th>
+            <th class="num-col">Tổng đã thu (VNĐ)</th>
+            <th class="num-col">Tổng còn nợ (VNĐ)</th>
+            <th class="num-col">Tỷ lệ thu</th>
+            <th class="center-col pe-3 no-print">Hộ còn nợ</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in stats.rows %}
+          <tr>
+            <td class="center-col ps-3 fw-bold">{{ r.period.display_name }}</td>
+            <td class="num-col">{{ r.hh_count }}</td>
+            <td class="num-col text-success">{{ r.paid_cnt }}</td>
+            <td class="num-col text-info">{{ r.pending_cnt }}</td>
+            <td class="num-col text-warning">{{ r.partial_cnt }}</td>
+            <td class="num-col text-danger">{{ r.unpaid_cnt }}</td>
+            <td class="num-col">{{ r.expected|vnd }}</td>
+            <td class="num-col text-success fw-semibold">{{ r.collected|vnd }}</td>
+            <td class="num-col text-danger fw-semibold">{{ r.debt|vnd }}</td>
+            <td class="num-col fw-bold">{{ r.rate|pct }}</td>
+            <td class="center-col pe-3 no-print">
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalDebtors{{ r.period.id }}">
+                Xem ({{ r.debtors|length }})
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+          <tr class="table-light fw-bold">
+            <td class="center-col ps-3">TỔNG CỘNG</td>
+            <td colspan="5"></td>
+            <td class="num-col">{{ stats.grand_expected|vnd }}</td>
+            <td class="num-col text-success">{{ stats.grand_collected|vnd }}</td>
+            <td class="num-col text-danger">{{ stats.grand_debt|vnd }}</td>
+            <td class="num-col">{{ stats.grand_rate|pct }}</td>
+            <td class="no-print"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-lg-8">
+    <div class="card bm-card h-100">
+      <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">Biểu đồ so sánh Tổng phải thu &amp; Tổng đã thu theo kỳ</h3>
+      </div>
+      <div class="card-body">
+        <canvas id="mandatoryBarChart" height="120"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-4">
+    <div class="card bm-card h-100">
+      <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">Cơ cấu theo loại phí bắt buộc</h3>
+      </div>
+      <div class="card-body">
+        <canvas id="mandatoryDoughnutChart" height="190"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% for r in stats.rows %}
+<div class="modal fade" id="modalDebtors{{ r.period.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content bm-card">
+      <div class="modal-header">
+        <h3 class="modal-title h6 fw-bold">Danh sách hộ còn nợ phí bắt buộc – Kỳ {{ r.period.display_name }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body p-0">
+        {% if r.debtors %}
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0 small">
+            <thead>
+              <tr>
+                <th class="center-col ps-3">STT</th>
+                <th class="text-col">Số căn hộ</th>
+                <th class="text-col">Chủ hộ</th>
+                <th class="text-col">Trạng thái</th>
+                <th class="num-col pe-3">Còn nợ (VNĐ)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in r.debtors %}
+              <tr>
+                <td class="center-col ps-3">{{ loop.index }}</td>
+                <td class="text-col fw-semibold">{{ d.apartment_number }}</td>
+                <td class="text-col">{{ d.head_name }}</td>
+                <td class="text-col">{{ render_status_badge(d.status) }}</td>
+                <td class="num-col pe-3 text-danger fw-bold">{{ d.remaining_debt|vnd }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+          {{ render_empty_state("100% các hộ đã hoàn thành nghĩa vụ phí kỳ này", "", icon="bi-check2-circle") }}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if stats and stats.rows %}
+<script>
+(function() {
+  if (!window.Chart) return;
+  const labels = {{ stats.rows | map(attribute='period.display_name') | list | tojson }};
+  const expectedData = {{ stats.rows | map(attribute='expected') | list | tojson }};
+  const collectedData = {{ stats.rows | map(attribute='collected') | list | tojson }};
+
+  const barCtx = document.getElementById("mandatoryBarChart");
+  if (barCtx) {
+    new Chart(barCtx, {
+      type: "bar",
+      data: {
+        labels: labels,
+        datasets: [
+          { label: "Tổng phải thu (VNĐ)", data: expectedData, backgroundColor: "#94a3b8", borderRadius: 6 },
+          { label: "Tổng đã thu (VNĐ)", data: collectedData, backgroundColor: "#10b981", borderRadius: 6 }
+        ]
+      },
+      options: { responsive: true, scales: { y: { beginAtZero: true } } }
+    });
+  }
+
+  const structLabels = {{ stats.structure.keys() | list | tojson }};
+  const structValues = {{ stats.structure.values() | list | tojson }};
+  const doughCtx = document.getElementById("mandatoryDoughnutChart");
+  if (doughCtx && structLabels.length) {
+    new Chart(doughCtx, {
+      type: "doughnut",
+      data: {
+        labels: structLabels,
+        datasets: [{ data: structValues, backgroundColor: ["#2563eb", "#0ea5e9", "#6366f1", "#14b8a6"] }]
+      },
+      options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+    });
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

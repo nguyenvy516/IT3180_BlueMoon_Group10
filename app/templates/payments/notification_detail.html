@@ -50,11 +50,11 @@
 
     <div class="d-flex flex-wrap gap-2 no-print">
       {% if notif.notif_type == "MANDATORY" %}
-      <a href="{{ url_for('payments.pay_mandatory') }}" class="btn btn-primary btn-sm">
+      <a href="{{ url_for('payments.pay_mandatory', period_id=notif.billing_period_id) if notif.billing_period_id else url_for('payments.pay_mandatory') }}" class="btn btn-primary btn-sm">
         <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>Thanh toán ngay
       </a>
       {% else %}
-      <a href="{{ url_for('payments.contribute_voluntary') }}" class="btn btn-primary btn-sm">
+      <a href="{{ url_for('payments.contribute_voluntary', fee_type_id=notif.fee_type_id) }}" class="btn btn-primary btn-sm">
         <i class="bi bi-heart-fill me-1" aria-hidden="true"></i>Đóng góp ngay
       </a>
       {% endif %}

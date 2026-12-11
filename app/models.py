@@ -8,12 +8,14 @@ Bao gồm:
   toàn vẹn nghiệp vụ liên bảng ngay tại tầng cơ sở dữ liệu.
 """
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import bcrypt
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import CheckConstraint, Index, and_, case, event, func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import selectinload
 
 db = SQLAlchemy()
 
@@ -21,6 +23,11 @@ db = SQLAlchemy()
 def utc_now() -> datetime:
     """Trả về thời điểm hiện tại theo UTC (naive UTC để lưu nhất quán trên SQLite)."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _today_vn() -> date:
+    """Trả về ngày hiện tại theo múi giờ Việt Nam (UTC+7)."""
+    return (datetime.now(timezone.utc) + timedelta(hours=7)).date()
 
 
 # ==============================================================================
@@ -221,7 +228,7 @@ class User(db.Model):
     role = db.Column(db.String(20), nullable=False, index=True)
     full_name = db.Column(db.String(100), nullable=False)
     phone = db.Column(db.String(10), nullable=False)
-    email = db.Column(db.String(100), unique=True, nullable=False, index=True)
+    email = db.Column(db.String(100), unique=False, nullable=False, index=True)
 
     household_id = db.Column(
         db.Integer,
@@ -288,6 +295,13 @@ class User(db.Model):
             sqlite_where=text(
                 f"role = '{ROLE_RESIDENT}' AND is_active = 1 AND resident_id IS NOT NULL"
             ),
+        ),
+        # Email chỉ duy nhất trong nhóm tài khoản đang hoạt động (cho phép tái sử dụng sau tách hộ/vô hiệu hóa)
+        Index(
+            "uq_active_user_email",
+            text("lower(email)"),
+            unique=True,
+            sqlite_where=text("is_active = 1"),
         ),
     )
 
@@ -537,7 +551,7 @@ class Household(db.Model):
                         and tr.is_effective_active
                         for tr in r.temporary_records
                     )
-                    if not has_eff and r.temporary_records:
+                    if not has_eff:
                         continue
                 seen_ids.add(r.id)
                 members.append(r)
@@ -575,9 +589,9 @@ class Resident(db.Model):
         index=True,
     )
     full_name = db.Column(db.String(100), nullable=False, index=True)
-    # Cho phép NULL đối với bản ghi khách Tạm trú (TEMPORARY_RESIDENCE)
-    date_of_birth = db.Column(db.Date, nullable=True)
-    gender = db.Column(db.String(10), nullable=True)
+    # Mọi nhân khẩu (thường trú lẫn tạm trú) đều bắt buộc có ngày sinh và giới tính
+    date_of_birth = db.Column(db.Date, nullable=False)
+    gender = db.Column(db.String(10), nullable=False)
     # Trẻ dưới 14 tuổi chưa cấp CCCD có thể để NULL và bổ sung sau (UC07)
     cccd = db.Column(db.String(12), nullable=True, index=True)
     relationship_to_head = db.Column(db.String(50), nullable=False)
@@ -634,7 +648,7 @@ class Resident(db.Model):
     __table_args__ = (
         db.UniqueConstraint("id", "household_id", name="uq_residents_id_household"),
         CheckConstraint(
-            f"gender IS NULL OR gender IN ('{GENDER_MALE}', '{GENDER_FEMALE}')",
+            f"gender IN ('{GENDER_MALE}', '{GENDER_FEMALE}')",
             name="ck_residents_gender",
         ),
         CheckConstraint(
@@ -812,18 +826,18 @@ class TemporaryResidence(db.Model):
 
     @hybrid_property
     def is_effective_active(self) -> bool:
-        """Hồ sơ tạm trú/tạm vắng còn đang hiệu lực theo cả trạng thái và hạn ngày."""
+        """Hồ sơ tạm trú/tạm vắng còn đang hiệu lực theo cả trạng thái và hạn ngày (giờ VN)."""
         return (
             self.status == TEMP_STATUS_ACTIVE
             and self.end_date is not None
-            and self.end_date >= date.today()
+            and self.end_date >= _today_vn()
         )
 
     @is_effective_active.expression
     def is_effective_active(cls):
-        return and_(cls.status == TEMP_STATUS_ACTIVE, cls.end_date >= date.today())
+        return and_(cls.status == TEMP_STATUS_ACTIVE, cls.end_date >= _today_vn())
 
-    def end_record(self) -> None:
+    def end_record(self, actor_id: int | None = None) -> None:
         """Kết thúc nguyên tử hồ sơ tạm trú/tạm vắng và đồng bộ trạng thái nhân khẩu (UC09)."""
         self.status = TEMP_STATUS_ENDED
         if self.resident is None:
@@ -833,6 +847,8 @@ class TemporaryResidence(db.Model):
             and self.resident.residence_status == RESIDENCE_TEMPORARY_ABSENCE
         ):
             self.resident.residence_status = RESIDENCE_PERMANENT
+            if actor_id is not None:
+                self.resident.updated_by = actor_id
         elif (
             self.record_type == TEMP_TYPE_RESIDENCE
             and self.resident.residence_status == RESIDENCE_TEMPORARY_RESIDENCE
@@ -840,11 +856,47 @@ class TemporaryResidence(db.Model):
             other_active = any(
                 tr.id != self.id
                 and tr.record_type == TEMP_TYPE_RESIDENCE
-                and tr.status == TEMP_STATUS_ACTIVE
+                and tr.is_effective_active
                 for tr in self.resident.temporary_records
             )
             if not other_active:
                 self.resident.residence_status = RESIDENCE_MOVED_OUT
+                if actor_id is not None:
+                    self.resident.updated_by = actor_id
+
+
+def sync_expired_temporary_records() -> int:
+    """Tự động đồng bộ (lazy-sync) các hồ sơ tạm trú/tạm vắng đã quá hạn (end_date < hôm nay).
+
+    Chuyển trạng thái hồ sơ sang ENDED và cập nhật lại residents.residence_status
+    (PERMANENT cho tạm vắng, MOVED_OUT cho tạm trú nếu không còn phiếu hiệu lực khác).
+    Không ghi đè updated_by để bảo toàn lịch sử người thao tác thủ công cuối cùng.
+    """
+    today = _today_vn()
+    expired_records = (
+        TemporaryResidence.query.options(
+            selectinload(TemporaryResidence.resident).selectinload(
+                Resident.temporary_records
+            )
+        )
+        .filter(
+            TemporaryResidence.status == TEMP_STATUS_ACTIVE,
+            TemporaryResidence.end_date < today,
+        )
+        .all()
+    )
+    if not expired_records:
+        return 0
+
+    for rec in expired_records:
+        rec.end_record(actor_id=None)
+
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return 0
+    return len(expired_records)
 
 
 class FeeType(db.Model):
@@ -906,16 +958,16 @@ class FeeType(db.Model):
 
     @hybrid_property
     def is_effective_open(self) -> bool:
-        """Khoản thu/quỹ còn đang mở thu và chưa quá hạn kết thúc theo ngày hiện tại."""
+        """Khoản thu/quỹ còn đang mở thu và chưa quá hạn kết thúc theo ngày Việt Nam (UTC+7)."""
         return (
             self.status == FEE_STATUS_OPEN
             and self.end_date is not None
-            and self.end_date >= date.today()
+            and self.end_date >= _today_vn()
         )
 
     @is_effective_open.expression
     def is_effective_open(cls):
-        return and_(cls.status == FEE_STATUS_OPEN, cls.end_date >= date.today())
+        return and_(cls.status == FEE_STATUS_OPEN, cls.end_date >= _today_vn())
 
     def __repr__(self) -> str:
         return f"<FeeType {self.code}: {self.name} ({self.fee_group})>"

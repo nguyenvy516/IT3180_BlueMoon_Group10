@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Phiếu báo phí đợt {{ batch_code }}{% endblock %}
+{% block page_title %}Bản in Phiếu báo phí ({{ notifications|length }} hộ gia đình){% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 no-print">
+  <a href="{{ url_for('fees.send_notifications') }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Quay lại
+  </a>
+  <button type="button" class="btn btn-primary btn-sm" onclick="BlueMoon.printReport()">
+    <i class="bi bi-printer me-1"></i>In / Lưu tệp PDF
+  </button>
+</div>
+
+{% for n in notifications %}
+<div class="card bm-card mb-4" style="page-break-after: always;">
+  <div class="card-body p-4">
+    <div class="d-flex justify-content-between border-bottom pb-3 mb-3">
+      <div>
+        <div class="fw-bold text-uppercase">BAN QUẢN TRỊ CHUNG CƯ BLUEMOON</div>
+        <div class="small text-muted">Ngã tư Văn Phú, Hà Đông, Hà Nội &bull; Mã TB: {{ n.notif_code }}</div>
+      </div>
+      <div class="text-end">
+        <div class="fw-bold text-uppercase text-primary">PHIẾU BÁO PHÍ &amp; KHOẢN THU</div>
+        <div class="small">Căn hộ: <strong>{{ n.household.apartment.apartment_number }}</strong> ({{ n.household.household_code }})</div>
+      </div>
+    </div>
+    <h3 class="h6 fw-bold mb-2">{{ n.title }}</h3>
+    <div class="p-3 bg-light border rounded small mb-3" style="white-space: pre-line;">{{ n.content }}</div>
+    {% if n.bank_info %}
+    <div class="small mb-3"><strong>Tài khoản nhận chuyển khoản BQT:</strong> {{ n.bank_info }}</div>
+    {% endif %}
+    <div class="text-end small text-muted">
+      Phát hành lúc: {{ n.created_at|datetime_vn }} &bull; Hạn nộp: <strong>{{ n.due_date|date_vn if n.due_date else '—' }}</strong>
+    </div>
+  </div>
+</div>
+{% endfor %}
+{% endblock %}
