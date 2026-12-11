@@ -242,8 +242,9 @@
       <form method="post" action="{{ url_for('residents.extend_temporary', record_id=rec.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
+          {% set next_day_iso = (rec.end_date + timedelta(days=1)).isoformat() %}
           <label class="form-label small fw-medium">Ngày kết thúc / quay lại mới <span class="text-danger">*</span></label>
-          <input type="date" name="end_date" value="{{ rec.end_date.isoformat() }}" min="{{ rec.end_date.isoformat() }}" class="form-control form-control-sm" required>
+          <input type="date" name="end_date" value="{{ next_day_iso }}" min="{{ next_day_iso }}" class="form-control form-control-sm" required>
           <div class="form-text" style="font-size: 0.74rem;">Ngày mới phải lớn hơn ngày hết hạn hiện tại ({{ rec.end_date|date_vn }}).</div>
         </div>
         <div class="modal-footer">

@@ -368,7 +368,11 @@ def pay_mandatory():
     selected_for_qr = [inv for inv in payable_invoices if inv.id in set(form_data["invoice_ids"])] or payable_invoices
     default_periods = "-".join(inv.billing_period.period_code.replace("-", "") for inv in selected_for_qr)
     add_info = f"{apt_num} TTP {default_periods or 'PHI'}"
-    qr_url = build_vietqr_url(default_amount, add_info)
+    try:
+        qr_amount = max(0, int(form_data["amount"])) if form_data["amount"] else default_amount
+    except (ValueError, TypeError):
+        qr_amount = default_amount
+    qr_url = build_vietqr_url(qr_amount, add_info)
 
     return render_template(
         "payments/pay_mandatory.html",
@@ -475,34 +479,56 @@ def contribute_voluntary():
 
         if not errors and campaign:
             transfer_utc = transfer_dt.replace(tzinfo=VN_TZ).astimezone(timezone.utc).replace(tzinfo=None)
-            tx_code = generate_sequence_code("GDDG", Payment, "transaction_code", sep="-", digits=4)
-            pay = Payment(
-                transaction_code=tx_code,
-                receipt_code=None,
-                household_id=hh.id,
-                payment_type=PAYMENT_VOLUNTARY,
-                channel=CHANNEL_ONLINE,
-                fee_type_id=campaign.id,
-                amount=amount,
-                payment_method=method,
-                bank_ref_code=bank_ref,
-                transfer_time=transfer_utc,
-                payment_date=transfer_dt.date(),
-                proof_file=proof_path,
-                notes=notes or None,
-                status=PAYMENT_PENDING,
-                submitted_by=g.current_user.id,
-            )
-            db.session.add(pay)
-            db.session.commit()
-            flash(
-                f"Cảm ơn hộ gia đình đã tham gia ủng hộ! Yêu cầu (Mã GD: {tx_code}) đang ở trạng thái Chờ BQT xác nhận.",
-                "success",
-            )
-            return redirect(url_for("payments.history"))
+            saved_tx = None
+            for _attempt in range(3):
+                tx_code = generate_sequence_code("GDDG", Payment, "transaction_code", sep="-", digits=4)
+                pay = Payment(
+                    transaction_code=tx_code,
+                    receipt_code=None,
+                    household_id=hh.id,
+                    payment_type=PAYMENT_VOLUNTARY,
+                    channel=CHANNEL_ONLINE,
+                    fee_type_id=campaign.id,
+                    amount=amount,
+                    payment_method=method,
+                    bank_ref_code=bank_ref,
+                    transfer_time=transfer_utc,
+                    payment_date=transfer_dt.date(),
+                    proof_file=proof_path,
+                    notes=notes or None,
+                    status=PAYMENT_PENDING,
+                    submitted_by=g.current_user.id,
+                )
+                db.session.add(pay)
+                try:
+                    db.session.commit()
+                    saved_tx = tx_code
+                    break
+                except IntegrityError:
+                    db.session.rollback()
+                    if Payment.query.filter(func.upper(Payment.bank_ref_code) == bank_ref.upper()).first():
+                        errors["bank_ref_code"] = "Mã giao dịch ngân hàng này đã tồn tại trên hệ thống."
+                        break
+            if saved_tx:
+                flash(
+                    f"Cảm ơn hộ gia đình đã tham gia ủng hộ! Yêu cầu (Mã GD: {saved_tx}) đang ở trạng thái Chờ BQT xác nhận.",
+                    "success",
+                )
+                return redirect(url_for("payments.history"))
+            if "bank_ref_code" not in errors:
+                flash("Không thể ghi nhận giao dịch do xung đột dữ liệu đồng thời. Vui lòng thử lại.", "danger")
 
-    add_info = f"{apt_num} UNGHO {default_code}"
-    qr_url = build_vietqr_url(default_sug, add_info)
+    qr_code_str = default_code
+    for c in open_campaigns:
+        if c.id == (form_data["fee_type_id"] or preselect_id):
+            qr_code_str = c.code
+            break
+    try:
+        qr_amount = max(0, int(form_data["amount"])) if form_data["amount"] else default_sug
+    except (ValueError, TypeError):
+        qr_amount = default_sug
+    add_info = f"{apt_num} UNGHO {qr_code_str}"
+    qr_url = build_vietqr_url(qr_amount, add_info)
 
     return render_template(
         "payments/contribute_voluntary.html",
@@ -531,7 +557,10 @@ def history():
 
     from_dt = parse_date_vn(from_raw) if from_raw else None
     to_dt = parse_date_vn(to_raw) if to_raw else None
-    if from_dt and to_dt and from_dt > to_dt:
+    if (from_raw and not from_dt) or (to_raw and not to_dt):
+        flash("Định dạng ngày lọc không hợp lệ.", "warning")
+        from_dt = to_dt = None
+    elif from_dt and to_dt and from_dt > to_dt:
         flash("Ngày bắt đầu không được lớn hơn ngày kết thúc.", "danger")
         from_dt = to_dt = None
 
@@ -610,9 +639,13 @@ def view_proof(payment_id: int):
     if rel_path.startswith("uploads/"):
         rel_path = rel_path[len("uploads/"):]
 
-    upload_root = current_app.config["UPLOAD_FOLDER"]
+    upload_root = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
     full_path = os.path.abspath(os.path.join(upload_root, rel_path))
-    if not full_path.startswith(os.path.abspath(upload_root)) or not os.path.isfile(full_path):
+    try:
+        in_root = os.path.commonpath([upload_root, full_path]) == upload_root
+    except ValueError:
+        in_root = False
+    if not in_root or not os.path.isfile(full_path):
         abort(404)
 
     resp = make_response(send_from_directory(upload_root, rel_path))
@@ -683,8 +716,27 @@ def reconcile_mandatory():
                     lookup_apt=inv.household.apartment.apartment_number,
                 )
             )
+        if len(notes) > 255:
+            flash("Ghi chú tối đa 255 ký tự.", "danger")
+            return redirect(
+                url_for(
+                    "payments.reconcile_mandatory",
+                    lookup_period_id=inv.billing_period_id,
+                    lookup_apt=inv.household.apartment.apartment_number,
+                )
+            )
         try:
             amount = int(raw_amount)
+        except ValueError:
+            flash("Vui lòng nhập Số tiền thu là số nguyên dương hợp lệ.", "danger")
+            return redirect(
+                url_for(
+                    "payments.reconcile_mandatory",
+                    lookup_period_id=inv.billing_period_id,
+                    lookup_apt=inv.household.apartment.apartment_number,
+                )
+            )
+        try:
             pay = create_mandatory_payment(
                 household_id=inv.household_id,
                 allocations=[(inv.id, amount)],
@@ -701,9 +753,19 @@ def reconcile_mandatory():
                 "success",
             )
             return redirect(url_for("payments.receipt", payment_id=pay.id))
-        except (ValueError, IntegrityError) as exc:
+        except ValueError as exc:
             db.session.rollback()
             flash(str(exc), "danger")
+            return redirect(
+                url_for(
+                    "payments.reconcile_mandatory",
+                    lookup_period_id=inv.billing_period_id,
+                    lookup_apt=inv.household.apartment.apartment_number,
+                )
+            )
+        except IntegrityError:
+            db.session.rollback()
+            flash("Không thể ghi nhận thu phí do xung đột dữ liệu hoặc vượt quá công nợ còn lại. Vui lòng thử lại.", "danger")
             return redirect(
                 url_for(
                     "payments.reconcile_mandatory",
@@ -785,17 +847,36 @@ def approve_mandatory(payment_id: int):
             )
             return redirect(url_for("payments.reconcile_mandatory"))
 
-    try:
-        rc = generate_sequence_code("BL", Payment, "receipt_code", sep="-", digits=4)
-        pay.status = PAYMENT_CONFIRMED
-        pay.receipt_code = rc
-        pay.confirmed_by = g.current_user.id
-        pay.confirmed_at = utc_now()
-        db.session.commit()
-        flash(f"Đã xác nhận giao dịch {pay.transaction_code} và sinh biên lai {rc}.", "success")
-    except IntegrityError as exc:
-        db.session.rollback()
-        flash(f"Không thể xác nhận giao dịch do vi phạm ràng buộc công nợ: {exc}", "danger")
+    approved_rc = None
+    for _attempt in range(3):
+        try:
+            rc = generate_sequence_code("BL", Payment, "receipt_code", sep="-", digits=4)
+            pay.status = PAYMENT_CONFIRMED
+            pay.receipt_code = rc
+            pay.confirmed_by = g.current_user.id
+            pay.confirmed_at = utc_now()
+            db.session.commit()
+            approved_rc = rc
+            break
+        except IntegrityError:
+            db.session.rollback()
+            pay = db.session.get(Payment, payment_id)
+            if pay is None or pay.status != PAYMENT_PENDING:
+                flash("Giao dịch đã được xử lý trước đó.", "warning")
+                return redirect(url_for("payments.reconcile_mandatory"))
+            for alloc in pay.allocations:
+                if alloc.allocated_amount > alloc.invoice.remaining_debt:
+                    flash(
+                        f"Cảnh báo: Số tiền phân bổ ({format_vnd(alloc.allocated_amount)} VNĐ) vượt quá công nợ còn lại "
+                        f"({format_vnd(alloc.invoice.remaining_debt)} VNĐ) của kỳ {alloc.invoice.billing_period.display_name}.",
+                        "danger",
+                    )
+                    return redirect(url_for("payments.reconcile_mandatory"))
+
+    if approved_rc:
+        flash(f"Đã xác nhận giao dịch {pay.transaction_code} và sinh biên lai {approved_rc}.", "success")
+    else:
+        flash("Không thể xác nhận giao dịch do vi phạm ràng buộc công nợ hoặc xung đột đồng thời. Vui lòng thử lại.", "danger")
     return redirect(url_for("payments.reconcile_mandatory"))
 
 
@@ -867,28 +948,38 @@ def reconcile_voluntary():
             return redirect(url_for("payments.reconcile_voluntary"))
 
         ref_dt = datetime(col_date.year, col_date.month, col_date.day)
-        tx_code = generate_sequence_code("GDDG", Payment, "transaction_code", sep="-", digits=4, dt=ref_dt)
-        rc_code = generate_sequence_code("BLDG", Payment, "receipt_code", sep="-", digits=4, dt=ref_dt)
-        pay = Payment(
-            transaction_code=tx_code,
-            receipt_code=rc_code,
-            household_id=apt.active_household.id,
-            payment_type=PAYMENT_VOLUNTARY,
-            channel=CHANNEL_DIRECT,
-            fee_type_id=fund.id,
-            amount=amount,
-            payment_method=method if method in (METHOD_CASH, METHOD_BANK_TRANSFER) else METHOD_CASH,
-            payment_date=col_date,
-            notes=notes or None,
-            status=PAYMENT_CONFIRMED,
-            submitted_by=g.current_user.id,
-            confirmed_by=g.current_user.id,
-            confirmed_at=utc_now(),
-        )
-        db.session.add(pay)
-        db.session.commit()
-        flash(f"Đã ghi nhận đóng góp thành công! Mã biên lai: {rc_code}.", "success")
-        return redirect(url_for("payments.receipt", payment_id=pay.id))
+        saved_pay = None
+        for _attempt in range(3):
+            tx_code = generate_sequence_code("GDDG", Payment, "transaction_code", sep="-", digits=4, dt=ref_dt)
+            rc_code = generate_sequence_code("BLDG", Payment, "receipt_code", sep="-", digits=4, dt=ref_dt)
+            pay = Payment(
+                transaction_code=tx_code,
+                receipt_code=rc_code,
+                household_id=apt.active_household.id,
+                payment_type=PAYMENT_VOLUNTARY,
+                channel=CHANNEL_DIRECT,
+                fee_type_id=fund.id,
+                amount=amount,
+                payment_method=method if method in (METHOD_CASH, METHOD_BANK_TRANSFER) else METHOD_CASH,
+                payment_date=col_date,
+                notes=notes or None,
+                status=PAYMENT_CONFIRMED,
+                submitted_by=g.current_user.id,
+                confirmed_by=g.current_user.id,
+                confirmed_at=utc_now(),
+            )
+            db.session.add(pay)
+            try:
+                db.session.commit()
+                saved_pay = pay
+                break
+            except IntegrityError:
+                db.session.rollback()
+        if saved_pay is None:
+            flash("Không thể ghi nhận đóng góp do xung đột dữ liệu đồng thời. Vui lòng thử lại.", "danger")
+            return redirect(url_for("payments.reconcile_voluntary"))
+        flash(f"Đã ghi nhận đóng góp thành công! Mã biên lai: {saved_pay.receipt_code}.", "success")
+        return redirect(url_for("payments.receipt", payment_id=saved_pay.id))
 
     filter_status = (request.args.get("status") or PAYMENT_PENDING).strip()
     filter_fund = request.args.get("fee_type_id", type=int)
@@ -937,13 +1028,27 @@ def approve_voluntary(payment_id: int):
         flash("Giao dịch đã được xử lý trước đó.", "warning")
         return redirect(url_for("payments.reconcile_voluntary"))
 
-    rc = generate_sequence_code("BLDG", Payment, "receipt_code", sep="-", digits=4)
-    pay.status = PAYMENT_CONFIRMED
-    pay.receipt_code = rc
-    pay.confirmed_by = g.current_user.id
-    pay.confirmed_at = utc_now()
-    db.session.commit()
-    flash(f"Đã xác nhận đóng góp {pay.transaction_code} và sinh biên lai {rc}.", "success")
+    approved_rc = None
+    for _attempt in range(3):
+        try:
+            rc = generate_sequence_code("BLDG", Payment, "receipt_code", sep="-", digits=4)
+            pay.status = PAYMENT_CONFIRMED
+            pay.receipt_code = rc
+            pay.confirmed_by = g.current_user.id
+            pay.confirmed_at = utc_now()
+            db.session.commit()
+            approved_rc = rc
+            break
+        except IntegrityError:
+            db.session.rollback()
+            pay = db.session.get(Payment, payment_id)
+            if pay is None or pay.status != PAYMENT_PENDING:
+                flash("Giao dịch đã được xử lý trước đó.", "warning")
+                return redirect(url_for("payments.reconcile_voluntary"))
+    if approved_rc:
+        flash(f"Đã xác nhận đóng góp {pay.transaction_code} và sinh biên lai {approved_rc}.", "success")
+    else:
+        flash("Không thể xác nhận đóng góp do xung đột dữ liệu đồng thời. Vui lòng thử lại.", "danger")
     return redirect(url_for("payments.reconcile_voluntary"))
 
 

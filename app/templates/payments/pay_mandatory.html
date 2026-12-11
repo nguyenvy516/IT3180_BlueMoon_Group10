@@ -84,6 +84,7 @@
         </div>
         <div class="card-body text-center">
           <img id="vietqr-img" src="{{ qr_url }}" alt="Mã VietQR BQT BlueMoon" class="img-fluid border rounded p-2 mb-3" style="max-width: 220px;"
+               onload="this.classList.remove('d-none'); document.getElementById('vietqr-fallback').classList.add('d-none');"
                onerror="this.classList.add('d-none'); document.getElementById('vietqr-fallback').classList.remove('d-none');">
           <div id="vietqr-fallback" class="alert alert-warning small d-none mb-3">
             Không tải được ảnh VietQR (kiểm tra kết nối mạng). Vui lòng chuyển khoản thủ công theo thông tin tài khoản BQT bên dưới.
@@ -114,7 +115,7 @@
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-medium">Số tiền thực chuyển (VNĐ) <span class="text-danger">*</span></label>
-              <input type="number" name="amount" id="pay-amount" value="{{ form_data.amount or default_amount }}" class="form-control form-control-sm {% if errors.get('amount') %}is-invalid{% endif %}" required>
+              <input type="number" name="amount" id="pay-amount" min="1" step="1" value="{{ form_data.amount or default_amount }}" class="form-control form-control-sm {% if errors.get('amount') %}is-invalid{% endif %}" required>
               {% if errors.get('amount') %}<div class="invalid-feedback">{{ errors.get('amount') }}</div>{% endif %}
             </div>
             <div class="col-md-6">

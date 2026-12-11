@@ -1,6 +1,6 @@
 """Blueprint Quản lý hộ gia đình, căn hộ & nhân khẩu — TV2 phụ trách (UC05–UC11)."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import re
 
@@ -69,8 +69,10 @@ from app.utils import (
     get_status_label,
     parse_date_vn,
     sync_contact_info,
+    today_vn,
     validate_cccd,
     validate_email,
+    validate_full_name,
     validate_phone,
 )
 
@@ -82,13 +84,13 @@ RE_HOUSEHOLD_CODE = re.compile(r"^[A-Z0-9_]{3,30}$")
 def _calc_age(dob: date | None) -> int | None:
     if not dob:
         return None
-    today = date.today()
+    today = today_vn()
     return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
 
 
-def _extract_floor_num(floor_str: str) -> int:
+def _extract_floor_num(floor_str: str) -> int | None:
     m = re.search(r"(\d+)", floor_str or "")
-    return int(m.group(1)) if m else 2
+    return int(m.group(1)) if m else None
 
 
 def _household_unpaid_debt(household_id: int) -> int:
@@ -191,7 +193,7 @@ def households():
         user_lookup=user_lookup,
         q=request.args.get("q") or "",
         status_filter=status_filter,
-        today_iso=date.today().isoformat(),
+        today_iso=today_vn().isoformat(),
         create_form_data=create_form_data,
         create_form_errors=create_form_errors,
         reopen_create_modal=reopen_create_modal,
@@ -234,7 +236,7 @@ def create_household():
         "apartment_notes": apt_notes,
         "vacant_only": "1" if vacant_only else "",
         "household_code": hh_code_raw,
-        "move_in_date": move_in_raw or date.today().isoformat(),
+        "move_in_date": move_in_raw or today_vn().isoformat(),
         "contact_phone": phone,
         "contact_email": email,
         "head_full_name": head_name,
@@ -259,13 +261,11 @@ def create_household():
     field_errors: dict[str, str] = {}
     if not apt_num:
         field_errors["apartment_number"] = "Vui lòng nhập Số căn hộ."
+    fnum = _extract_floor_num(floor)
     if not floor:
         field_errors["floor"] = "Vui lòng nhập Tầng."
-    else:
-        fnum = _extract_floor_num(floor)
-        if fnum < 2 or fnum > 30:
-            field_errors["floor"] = "Tầng căn hộ phải nằm trong khoảng Tầng 2 đến Tầng 30."
-    fnum = _extract_floor_num(floor)
+    elif fnum is None or fnum < 2 or fnum > 30:
+        field_errors["floor"] = "Tầng căn hộ phải ghi rõ số tầng trong khoảng Tầng 2 đến Tầng 30."
 
     area_dec = None
     if not raw_area:
@@ -339,6 +339,10 @@ def create_household():
 
     if len(head_name) < 2 or len(head_name) > 100:
         field_errors["head_full_name"] = "Họ và tên Chủ hộ phải từ 2–100 ký tự."
+    else:
+        ok_hn, msg_hn = validate_full_name(head_name)
+        if not ok_hn:
+            field_errors["head_full_name"] = msg_hn.replace("Họ và tên", "Họ và tên Chủ hộ")
 
     ok_c, msg_c = validate_cccd(head_cccd)
     if not ok_c:
@@ -351,7 +355,7 @@ def create_household():
         if dup_cccd:
             field_errors["head_cccd"] = "Số CCCD Chủ hộ đã trùng với nhân khẩu đang cư trú trong hệ thống."
 
-    if not head_dob or head_dob > date.today():
+    if not head_dob or head_dob > today_vn():
         field_errors["head_dob"] = "Ngày sinh Chủ hộ không hợp lệ hoặc lớn hơn ngày hiện tại."
     elif (_calc_age(head_dob) or 0) < 18:
         field_errors["head_dob"] = "Chủ hộ phải từ đủ 18 tuổi trở lên."
@@ -444,10 +448,10 @@ def update_apartment(apartment_id: int):
     notes = (request.form.get("notes") or "").strip()
 
     errs = []
+    fnum = _extract_floor_num(floor)
     if not floor:
         errs.append("Vui lòng nhập Tầng.")
-    fnum = _extract_floor_num(floor)
-    if fnum < 2 or fnum > 30:
+    elif fnum is None or fnum < 2 or fnum > 30:
         errs.append("Tầng căn hộ phải từ Tầng 2 đến Tầng 30.")
 
     area_dec = None
@@ -494,10 +498,10 @@ def update_household(household_id: int):
     email = (request.form.get("contact_email") or "").strip()
 
     errs = []
+    fnum = _extract_floor_num(floor)
     if not floor:
         errs.append("Vui lòng nhập Tầng.")
-    fnum = _extract_floor_num(floor)
-    if fnum < 2 or fnum > 30:
+    elif fnum is None or fnum < 2 or fnum > 30:
         errs.append("Tầng căn hộ phải từ Tầng 2 đến Tầng 30.")
 
     area_dec = None
@@ -510,6 +514,8 @@ def update_household(household_id: int):
 
     if not move_in:
         errs.append("Ngày chuyển đến không hợp lệ.")
+    elif hh.move_out_date and move_in > hh.move_out_date:
+        errs.append("Ngày chuyển đến không được sau Ngày chuyển đi của hộ.")
     ok_p, msg_p = validate_phone(phone)
     if not ok_p:
         errs.append(msg_p)
@@ -522,7 +528,9 @@ def update_household(household_id: int):
     ).first()
     if linked_user and ok_e:
         dup_u = User.query.filter(
-            func.lower(User.email) == email.lower(), User.id != linked_user.id
+            func.lower(User.email) == email.lower(),
+            User.is_active.is_(True),
+            User.id != linked_user.id,
         ).first()
         if dup_u:
             errs.append("Email đã được sử dụng trên một tài khoản khác.")
@@ -546,7 +554,12 @@ def update_household(household_id: int):
         phone=phone,
         email=email,
     )
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("Không thể cập nhật hồ sơ hộ gia đình do lỗi dữ liệu. Vui lòng thử lại.", "danger")
+        return redirect(url_for("residents.households"))
     flash(f"Đã cập nhật hồ sơ hộ gia đình {hh.household_code} thành công.", "success")
     return redirect(url_for("residents.households"))
 
@@ -567,7 +580,7 @@ def record_household_change(household_id: int):
     if change_type not in (CHANGE_HOUSEHOLD_MOVE_OUT, CHANGE_HOUSEHOLD_CHANGE_HEAD, CHANGE_HOUSEHOLD_SPLIT):
         flash("Loại biến động hộ không hợp lệ.", "danger")
         return redirect(url_for("residents.households"))
-    if not change_date or change_date > date.today():
+    if not change_date or change_date > today_vn():
         flash("Ngày biến động không hợp lệ hoặc lớn hơn ngày hiện tại.", "danger")
         return redirect(url_for("residents.households"))
     if len(reason) < 3 or len(reason) > 255:
@@ -582,6 +595,9 @@ def record_household_change(household_id: int):
     if change_type == CHANGE_HOUSEHOLD_MOVE_OUT:
         destination = (request.form.get("destination_address") or "").strip()
         force_confirm = request.form.get("force_confirm") == "1"
+        if change_date < hh.move_in_date:
+            flash("Ngày chuyển đi không được nhỏ hơn Ngày chuyển đến của hộ gia đình.", "danger")
+            return redirect(url_for("residents.households"))
         if len(destination) < 3:
             flash("Vui lòng nhập Nơi chuyển đến (tối thiểu 3 ký tự).", "danger")
             return redirect(url_for("residents.households"))
@@ -698,7 +714,7 @@ def record_household_change(household_id: int):
         return redirect(url_for("residents.households"))
 
     target_apt = db.session.get(Apartment, target_apt_id) if target_apt_id else None
-    if not target_apt or target_apt.status != APT_VACANT:
+    if not target_apt or target_apt.is_deleted or target_apt.status != APT_VACANT:
         flash("Căn hộ tiếp nhận tách hộ phải tồn tại và đang ở trạng thái Trống.", "danger")
         return redirect(url_for("residents.households"))
 
@@ -721,8 +737,8 @@ def record_household_change(household_id: int):
         return redirect(url_for("residents.households"))
 
     split_head = next((m for m in members_to_move if m.id == split_head_id), None)
-    if not split_head or not split_head.cccd:
-        flash("Chủ hộ của hộ mới phải có Số CCCD 12 chữ số.", "danger")
+    if not split_head or not split_head.cccd or (_calc_age(split_head.date_of_birth) or 0) < 18:
+        flash("Chủ hộ của hộ mới phải từ đủ 18 tuổi trở lên và đã có Số CCCD 12 chữ số.", "danger")
         return redirect(url_for("residents.households"))
 
     new_hh = Household(
@@ -754,6 +770,9 @@ def record_household_change(household_id: int):
         m.is_head = m.id == split_head.id
         m.relationship_to_head = "Chủ hộ" if m.is_head else "Thành viên"
         m.updated_by = g.current_user.id
+        for tr in m.temporary_records:
+            if tr.status == TEMP_STATUS_ACTIVE and tr.record_type == TEMP_TYPE_ABSENCE:
+                tr.household_id = new_hh.id
         rc = generate_sequence_code("BDN", ResidentHistory, "change_code", sep="_", digits=3, dt=ref_dt)
         db.session.add(
             ResidentHistory(
@@ -781,7 +800,12 @@ def record_household_change(household_id: int):
             recorded_by=g.current_user.id,
         )
     )
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("Không thể hoàn tất tách hộ do lỗi dữ liệu hoặc thao tác đồng thời. Vui lòng thử lại.", "danger")
+        return redirect(url_for("residents.households"))
     flash(
         f"Đã tách {len(members_to_move)} nhân khẩu sang hộ mới {new_hh_code} (Căn hộ {target_apt.apartment_number}).",
         "success",
@@ -852,7 +876,7 @@ def members():
         res_histories=res_histories,
         res_lookup=res_lookup,
         hh_lookup=hh_lookup,
-        today_iso=date.today().isoformat(),
+        today_iso=today_vn().isoformat(),
     )
 
 
@@ -878,9 +902,10 @@ def create_member():
     occupation = (request.form.get("occupation") or "").strip()
 
     errs = []
-    if len(full_name) < 2 or len(full_name) > 100:
-        errs.append("Họ và tên phải từ 2–100 ký tự.")
-    if not dob or dob > date.today():
+    ok_fn, msg_fn = validate_full_name(full_name)
+    if not ok_fn:
+        errs.append(msg_fn)
+    if not dob or dob > today_vn():
         errs.append("Ngày sinh không hợp lệ hoặc lớn hơn ngày hiện tại.")
     if gender not in (GENDER_MALE, GENDER_FEMALE):
         errs.append("Vui lòng chọn Giới tính hợp lệ.")
@@ -889,7 +914,7 @@ def create_member():
     elif relation.lower() == "chủ hộ":
         errs.append("Hộ đã có Chủ hộ. Để đổi chủ hộ, vui lòng thao tác tại mục Hộ gia đình & Căn hộ.")
 
-    if dob and dob <= date.today():
+    if dob and dob <= today_vn():
         age = _calc_age(dob) or 0
         if age >= 14 and not cccd:
             errs.append("Nhân khẩu từ đủ 14 tuổi trở lên bắt buộc phải có Số CCCD 12 chữ số.")
@@ -913,8 +938,8 @@ def create_member():
         ok_e, msg_e = validate_email(email)
         if not ok_e:
             errs.append(msg_e)
-        elif User.query.filter(func.lower(User.email) == email.lower()).first():
-            errs.append("Email đã trùng với một tài khoản người dùng khác.")
+        elif User.query.filter(func.lower(User.email) == email.lower(), User.is_active.is_(True)).first():
+            errs.append("Email đã trùng với một tài khoản người dùng đang hoạt động khác.")
 
     if errs:
         flash(" ".join(errs), "danger")
@@ -946,12 +971,17 @@ def create_member():
             resident_id=new_res.id,
             household_id=hh.id,
             change_type=CHANGE_RESIDENT_ADD,
-            change_date=date.today(),
+            change_date=today_vn(),
             destination_or_reason="Tiếp nhận nhân khẩu mới vào hộ gia đình",
             recorded_by=g.current_user.id,
         )
     )
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("Không thể thêm nhân khẩu do lỗi dữ liệu. Vui lòng thử lại.", "danger")
+        return redirect(url_for("residents.members", household_id=hh.id))
     flash(f"Đã thêm nhân khẩu {full_name} vào hộ {hh.household_code}.", "success")
     return redirect(url_for("residents.members", household_id=hh.id))
 
@@ -977,9 +1007,10 @@ def update_member(resident_id: int):
     occupation = (request.form.get("occupation") or "").strip()
 
     errs = []
-    if len(full_name) < 2 or len(full_name) > 100:
-        errs.append("Họ và tên phải từ 2–100 ký tự.")
-    if not dob or dob > date.today():
+    ok_fn, msg_fn = validate_full_name(full_name)
+    if not ok_fn:
+        errs.append(msg_fn)
+    if not dob or dob > today_vn():
         errs.append("Ngày sinh không hợp lệ hoặc lớn hơn ngày hiện tại.")
     if gender not in (GENDER_MALE, GENDER_FEMALE):
         errs.append("Vui lòng chọn Giới tính hợp lệ.")
@@ -1022,8 +1053,12 @@ def update_member(resident_id: int):
             errs.append(msg_e)
         else:
             excl_id = linked_user.id if linked_user else -1
-            if User.query.filter(func.lower(User.email) == email.lower(), User.id != excl_id).first():
-                errs.append("Email đã trùng với một tài khoản khác trong hệ thống.")
+            if User.query.filter(
+                func.lower(User.email) == email.lower(),
+                User.is_active.is_(True),
+                User.id != excl_id,
+            ).first():
+                errs.append("Email đã trùng với một tài khoản đang hoạt động khác trong hệ thống.")
     elif linked_user:
         errs.append("Nhân khẩu đang đứng tên tài khoản Cư dân bắt buộc có Email.")
 
@@ -1092,7 +1127,7 @@ def record_member_change(resident_id: int):
     if change_type not in (CHANGE_RESIDENT_MOVE_OUT, CHANGE_RESIDENT_DECEASED):
         flash("Loại biến động nhân khẩu không hợp lệ.", "danger")
         return redirect(url_for("residents.members", household_id=res.household_id))
-    if not change_date or change_date > date.today():
+    if not change_date or change_date > today_vn():
         flash("Ngày biến động không hợp lệ hoặc lớn hơn ngày hiện tại.", "danger")
         return redirect(url_for("residents.members", household_id=res.household_id))
     if len(dest_reason) < 3 or len(dest_reason) > 255:
@@ -1180,7 +1215,8 @@ def temporary():
         permanent_residents=permanent_residents,
         rtype=rtype,
         status=status,
-        today_iso=date.today().isoformat(),
+        today_iso=today_vn().isoformat(),
+        timedelta=timedelta,
     )
 
 
@@ -1201,7 +1237,7 @@ def create_temporary():
     if not start_date or not end_date or end_date < start_date:
         flash("Khoảng thời gian hiệu lực không hợp lệ (Ngày kết thúc phải ≥ Ngày bắt đầu).", "danger")
         return redirect(url_for("residents.temporary"))
-    if end_date < date.today():
+    if end_date < today_vn():
         flash("Ngày kết thúc không được nhỏ hơn ngày hiện tại.", "danger")
         return redirect(url_for("residents.temporary"))
     if len(addr_dest) < 3 or len(addr_dest) > 255:
@@ -1221,10 +1257,11 @@ def create_temporary():
         if not hh or hh.status != HOUSEHOLD_ACTIVE:
             flash("Vui lòng chọn căn hộ đang có hộ cư trú.", "danger")
             return redirect(url_for("residents.temporary"))
-        if len(full_name) < 2 or len(full_name) > 100:
-            flash("Họ và tên người tạm trú phải từ 2–100 ký tự.", "danger")
+        ok_fn, msg_fn = validate_full_name(full_name)
+        if not ok_fn:
+            flash(msg_fn, "danger")
             return redirect(url_for("residents.temporary"))
-        if not dob or dob > date.today():
+        if not dob or dob > today_vn():
             flash("Ngày sinh không hợp lệ hoặc lớn hơn ngày hiện tại.", "danger")
             return redirect(url_for("residents.temporary"))
         if gender not in (GENDER_MALE, GENDER_FEMALE):
@@ -1367,7 +1404,7 @@ def extend_temporary(record_id: int):
         return redirect(url_for("residents.temporary"))
 
     new_end = parse_date_vn(request.form.get("end_date") or "")
-    if not new_end or new_end <= rec.end_date or new_end < date.today():
+    if not new_end or new_end <= rec.end_date or new_end < today_vn():
         flash("Ngày kết thúc mới phải lớn hơn ngày hết hạn hiện tại và không nhỏ hơn ngày hôm nay.", "danger")
         return redirect(url_for("residents.temporary"))
 
@@ -1633,7 +1670,7 @@ def export_excel():
             ])
 
     output = create_styled_workbook(title, headers, rows, col_alignments=aligns)
-    fname = f"BlueMoon_DanhSach_{mode}_{date.today().strftime('%Y%m%d')}.xlsx"
+    fname = f"BlueMoon_DanhSach_{mode}_{today_vn().strftime('%Y%m%d')}.xlsx"
     return send_file(
         output,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

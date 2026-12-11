@@ -1085,6 +1085,184 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
         self.assertIn("Ghi chú hướng dẫn giữ nguyên", bad_notif_html)
         self.assertIn("Hạn nộp thông báo phải lớn hơn ngày hiện tại", bad_notif_html)
 
+    def test_08_qa_audit_fixes(self):
+        """Kiểm thử hồi quy toàn bộ các lỗi Critical/High/Medium đã khắc phục trong đợt rà soát QA."""
+        from app.utils import today_vn
+
+        self._login("bqt_admin")
+        today = today_vn()
+
+        # 1. Chặn nhập Tầng không có số (không tự fallback về Tầng 2) và tên chủ hộ chứa số/ký tự đặc biệt
+        token = self._get_csrf("/residents/households")
+        bad_floor = self.client.post(
+            "/residents/households/create",
+            data={
+                "csrf_token": token,
+                "apartment_number": "1901",
+                "floor": "Tầng trệt",
+                "area_sqm": "80",
+                "apartment_type": "STANDARD",
+                "vacant_only": "1",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Tầng căn hộ phải ghi rõ số tầng", bad_floor.get_data(as_text=True))
+
+        token = self._get_csrf("/residents/households")
+        bad_head_name = self.client.post(
+            "/residents/households/create",
+            data={
+                "csrf_token": token,
+                "apartment_number": "1902",
+                "floor": "Tầng 19",
+                "area_sqm": "80",
+                "apartment_type": "STANDARD",
+                "household_code": "HK01902",
+                "move_in_date": today.isoformat(),
+                "contact_phone": "0988111222",
+                "contact_email": "test1902@gmail.com",
+                "head_full_name": "Nguyễn 123!",
+                "head_cccd": "001088009911",
+                "head_dob": "1988-05-10",
+                "head_gender": "MALE",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("chỉ được chứa chữ cái", bad_head_name.get_data(as_text=True))
+
+        # 2. Cho phép tái sử dụng email của tài khoản đã vô hiệu hóa (long.dt0802@gmail.com) khi cập nhật hộ
+        with self.app.app_context():
+            hh_0602 = Household.query.filter_by(household_code="HK00602").first()
+            hh_0602_id = hh_0602.id
+            hh_12a05 = Household.query.filter_by(household_code="HK012A05").first()
+            hh_12a05_id = hh_12a05.id
+            vacant_apt = Apartment.query.filter_by(apartment_number="12A06").first()
+            vacant_apt_id = vacant_apt.id
+
+        token = self._get_csrf("/residents/households")
+        reuse_email = self.client.post(
+            f"/residents/households/{hh_0602_id}/update",
+            data={
+                "csrf_token": token,
+                "floor": "Tầng 6",
+                "area_sqm": "74,5",
+                "move_in_date": "2023-08-12",
+                "contact_phone": "0904111333",
+                "contact_email": "long.dt0802@gmail.com",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Đã cập nhật hồ sơ hộ gia đình HK00602 thành công", reuse_email.get_data(as_text=True))
+
+        # 3. Chặn ghi nhận Hộ chuyển đi với ngày trước ngày chuyển đến
+        token = self._get_csrf("/residents/households")
+        bad_moveout = self.client.post(
+            f"/residents/households/{hh_0602_id}/change",
+            data={
+                "csrf_token": token,
+                "change_type": "MOVE_OUT",
+                "change_date": "2020-01-01",
+                "destination_address": "Cầu Giấy, Hà Nội",
+                "reason": "Chuyển công tác",
+                "force_confirm": "1",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Ngày chuyển đi không được nhỏ hơn Ngày chuyển đến", bad_moveout.get_data(as_text=True))
+
+        # 4. Thêm thành viên 16 tuổi có CCCD và dân tộc Tày -> kiểm tra giữ nguyên dân tộc khi sửa & chặn làm Chủ hộ khi tách hộ
+        dob_16 = (today - timedelta(days=365 * 16 + 30)).isoformat()
+        token = self._get_csrf("/residents/members")
+        add_m = self.client.post(
+            "/residents/members/create",
+            data={
+                "csrf_token": token,
+                "household_id": str(hh_12a05_id),
+                "full_name": "Nguyễn Thanh Tùng",
+                "date_of_birth": dob_16,
+                "gender": "MALE",
+                "cccd": "001210009988",
+                "relationship_to_head": "Con",
+                "ethnicity": "Tày",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("Đã thêm nhân khẩu Nguyễn Thanh Tùng", add_m.get_data(as_text=True))
+        with self.app.app_context():
+            minor_res = Resident.query.filter_by(cccd="001210009988").first()
+            self.assertIsNotNone(minor_res)
+            self.assertEqual(minor_res.ethnicity, "Tày")
+            minor_id = minor_res.id
+
+        # Kiểm tra trang members hiển thị input dân tộc cho nhân khẩu này & cập nhật giữ nguyên dân tộc
+        mem_html = self.client.get(f"/residents/members?household_id={hh_12a05_id}").get_data(as_text=True)
+        self.assertIn('name="ethnicity"', mem_html)
+        token = self._get_csrf("/residents/members")
+        self.client.post(
+            f"/residents/members/{minor_id}/update",
+            data={
+                "csrf_token": token,
+                "full_name": "Nguyễn Thanh Tùng",
+                "date_of_birth": dob_16,
+                "gender": "MALE",
+                "cccd": "001210009988",
+                "relationship_to_head": "Con",
+                "ethnicity": "Tày",
+            },
+            follow_redirects=True,
+        )
+        with self.app.app_context():
+            self.assertEqual(db.session.get(Resident, minor_id).ethnicity, "Tày")
+
+        # Chặn tách hộ khi Chủ hộ mới < 18 tuổi
+        token = self._get_csrf("/residents/households")
+        bad_split = self.client.post(
+            f"/residents/households/{hh_12a05_id}/change",
+            data={
+                "csrf_token": token,
+                "change_type": "SPLIT",
+                "change_date": today.isoformat(),
+                "split_member_ids": [str(minor_id)],
+                "target_apartment_id": str(vacant_apt_id),
+                "new_household_code": "HK012A06",
+                "split_head_id": str(minor_id),
+                "reason": "Tách hộ thử nghiệm dưới 18 tuổi",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("phải từ đủ 18 tuổi trở lên", bad_split.get_data(as_text=True))
+
+        # 5. Kiểm tra thu trực tiếp phí bắt buộc với số tiền không hợp lệ trả thông báo tiếng Việt rõ ràng
+        with self.app.app_context():
+            inv_12a05 = Invoice.query.filter_by(household_id=hh_12a05_id).first()
+            inv_id = inv_12a05.id
+        token = self._get_csrf("/payments/reconcile/mandatory")
+        bad_amt = self.client.post(
+            "/payments/reconcile/mandatory",
+            data={
+                "csrf_token": token,
+                "invoice_id": str(inv_id),
+                "amount": "abc",
+                "payment_method": "CASH",
+                "payment_date": today.isoformat(),
+            },
+            follow_redirects=True,
+        )
+        self.assertIn("số nguyên dương hợp lệ", bad_amt.get_data(as_text=True))
+        self.assertNotIn("invalid literal", bad_amt.get_data(as_text=True))
+
+        # 6. Kiểm tra báo cáo mandatory-stats chặn định dạng kỳ không hợp lệ
+        bad_rep = self.client.get("/reports/mandatory-stats?from_period=abc&to_period=2026-12")
+        self.assertEqual(bad_rep.status_code, 200)
+        self.assertIn("không đúng định dạng hợp lệ", bad_rep.get_data(as_text=True))
+
+        # 7. Kiểm tra trang obligations của Cư dân dẫn đúng period_id khi bấm Thanh toán ngay
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("cudan_12a05")
+        obl_html = self.client.get("/payments/obligations").get_data(as_text=True)
+        self.assertIn("period_id=", obl_html)
+
 
 if __name__ == "__main__":
     unittest.main()

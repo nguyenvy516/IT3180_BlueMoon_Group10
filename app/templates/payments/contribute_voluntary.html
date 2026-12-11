@@ -31,6 +31,7 @@
         </div>
         <div class="card-body text-center">
           <img id="vol-qr-img" src="{{ qr_url }}" alt="Mã VietQR quỹ tự nguyện" class="img-fluid border rounded p-2 mb-3" style="max-width: 220px;"
+               onload="this.classList.remove('d-none'); document.getElementById('vol-qr-fallback').classList.add('d-none');"
                onerror="this.classList.add('d-none'); document.getElementById('vol-qr-fallback').classList.remove('d-none');">
           <div id="vol-qr-fallback" class="alert alert-warning small d-none mb-3">
             Không tải được ảnh VietQR (kiểm tra kết nối mạng). Vui lòng chuyển khoản thủ công theo thông tin tài khoản BQT bên dưới.
@@ -68,7 +69,7 @@
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-medium">Số tiền ủng hộ (VNĐ) <span class="text-danger">*</span></label>
-              <input type="number" name="amount" id="vol-amount" value="{{ form_data.amount or default_sug }}" class="form-control form-control-sm {% if errors.get('amount') %}is-invalid{% endif %}" required>
+              <input type="number" name="amount" id="vol-amount" min="1000" step="1" value="{{ form_data.amount or default_sug }}" class="form-control form-control-sm {% if errors.get('amount') %}is-invalid{% endif %}" required>
               <div class="d-flex flex-wrap gap-1 mt-1">
                 {% for amt in [100000, 200000, 500000, 1000000] %}
                 <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="setVolAmt({{ amt }})">{{ amt|vnd }}đ</button>

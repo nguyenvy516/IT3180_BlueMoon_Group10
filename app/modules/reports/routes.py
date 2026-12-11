@@ -2,6 +2,7 @@
 
 from datetime import date
 from io import BytesIO
+import re
 
 from flask import (
     Blueprint,
@@ -48,6 +49,7 @@ from app.utils import (
 )
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/reports")
+_RE_PERIOD_CODE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
 # ==============================================================================
@@ -332,7 +334,9 @@ def mandatory_stats():
 
     error_msg = None
     stats = None
-    if from_code > to_code:
+    if not _RE_PERIOD_CODE.match(from_code) or not _RE_PERIOD_CODE.match(to_code):
+        error_msg = "Mã kỳ thu phí không đúng định dạng hợp lệ (YYYY-MM)."
+    elif from_code > to_code:
         error_msg = "Khoảng kỳ thu phí không hợp lệ (Từ kỳ không được sau Đến kỳ)."
     else:
         stats = _compute_mandatory_stats(from_code, to_code, fee_type_id)
@@ -361,7 +365,7 @@ def export_mandatory_stats():
     from_code = (request.args.get("from_period") or all_periods[0].period_code).strip()
     to_code = (request.args.get("to_period") or all_periods[-1].period_code).strip()
     fee_type_id = request.args.get("fee_type_id", type=int)
-    if from_code > to_code:
+    if not _RE_PERIOD_CODE.match(from_code) or not _RE_PERIOD_CODE.match(to_code) or from_code > to_code:
         flash("Khoảng kỳ thu phí không hợp lệ.", "danger")
         return redirect(url_for("reports.mandatory_stats"))
 
@@ -644,5 +648,5 @@ def export_voluntary_stats():
         output,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         as_attachment=True,
-        download_name=f"BlueMoon_ThongKeDongGop_{date.today().strftime('%Y%m%d')}.xlsx",
+        download_name=f"BlueMoon_ThongKeDongGop_{today_vn().strftime('%Y%m%d')}.xlsx",
     )

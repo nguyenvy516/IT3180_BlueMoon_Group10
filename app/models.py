@@ -8,7 +8,7 @@ Bao gồm:
   toàn vẹn nghiệp vụ liên bảng ngay tại tầng cơ sở dữ liệu.
 """
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import bcrypt
 from flask_sqlalchemy import SQLAlchemy
@@ -23,6 +23,11 @@ db = SQLAlchemy()
 def utc_now() -> datetime:
     """Trả về thời điểm hiện tại theo UTC (naive UTC để lưu nhất quán trên SQLite)."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _today_vn() -> date:
+    """Trả về ngày hiện tại theo múi giờ Việt Nam (UTC+7)."""
+    return (datetime.now(timezone.utc) + timedelta(hours=7)).date()
 
 
 # ==============================================================================
@@ -821,16 +826,16 @@ class TemporaryResidence(db.Model):
 
     @hybrid_property
     def is_effective_active(self) -> bool:
-        """Hồ sơ tạm trú/tạm vắng còn đang hiệu lực theo cả trạng thái và hạn ngày."""
+        """Hồ sơ tạm trú/tạm vắng còn đang hiệu lực theo cả trạng thái và hạn ngày (giờ VN)."""
         return (
             self.status == TEMP_STATUS_ACTIVE
             and self.end_date is not None
-            and self.end_date >= date.today()
+            and self.end_date >= _today_vn()
         )
 
     @is_effective_active.expression
     def is_effective_active(cls):
-        return and_(cls.status == TEMP_STATUS_ACTIVE, cls.end_date >= date.today())
+        return and_(cls.status == TEMP_STATUS_ACTIVE, cls.end_date >= _today_vn())
 
     def end_record(self, actor_id: int | None = None) -> None:
         """Kết thúc nguyên tử hồ sơ tạm trú/tạm vắng và đồng bộ trạng thái nhân khẩu (UC09)."""
@@ -867,7 +872,7 @@ def sync_expired_temporary_records() -> int:
     (PERMANENT cho tạm vắng, MOVED_OUT cho tạm trú nếu không còn phiếu hiệu lực khác).
     Không ghi đè updated_by để bảo toàn lịch sử người thao tác thủ công cuối cùng.
     """
-    today = date.today()
+    today = _today_vn()
     expired_records = (
         TemporaryResidence.query.options(
             selectinload(TemporaryResidence.resident).selectinload(
@@ -954,19 +959,15 @@ class FeeType(db.Model):
     @hybrid_property
     def is_effective_open(self) -> bool:
         """Khoản thu/quỹ còn đang mở thu và chưa quá hạn kết thúc theo ngày Việt Nam (UTC+7)."""
-        from datetime import timedelta
-        today_vn = (datetime.now(timezone.utc) + timedelta(hours=7)).date()
         return (
             self.status == FEE_STATUS_OPEN
             and self.end_date is not None
-            and self.end_date >= today_vn
+            and self.end_date >= _today_vn()
         )
 
     @is_effective_open.expression
     def is_effective_open(cls):
-        from datetime import timedelta
-        today_vn = (datetime.now(timezone.utc) + timedelta(hours=7)).date()
-        return and_(cls.status == FEE_STATUS_OPEN, cls.end_date >= today_vn)
+        return and_(cls.status == FEE_STATUS_OPEN, cls.end_date >= _today_vn())
 
     def __repr__(self) -> str:
         return f"<FeeType {self.code}: {self.name} ({self.fee_group})>"

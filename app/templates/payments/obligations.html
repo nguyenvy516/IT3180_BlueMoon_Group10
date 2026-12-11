@@ -114,7 +114,13 @@
             <td class="center-col">{{ c.start_date|date_vn }} – {{ c.end_date|date_vn }}</td>
             <td class="num-col text-success fw-semibold">{{ confirmed_by_fund.get(c.id, 0)|vnd }}</td>
             <td class="num-col text-warning">{{ pending_by_fund.get(c.id, 0)|vnd }}</td>
-            <td class="text-col">{{ render_status_badge(c.status) }}</td>
+            <td class="text-col">
+              {% if c.status == 'OPEN' and not c.is_effective_open %}
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Hết hiệu lực</span>
+              {% else %}
+                {{ render_status_badge(c.status) }}
+              {% endif %}
+            </td>
             <td class="center-col pe-3">
               {% if c.is_effective_open %}
               <a href="{{ url_for('payments.contribute_voluntary', fee_type_id=c.id) }}" class="btn btn-success btn-sm">Ủng hộ ngay</a>
@@ -174,7 +180,7 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
         {% if inv.available_debt > 0 %}
-        <a href="{{ url_for('payments.pay_mandatory') }}" class="btn btn-primary btn-sm">Thanh toán ngay</a>
+        <a href="{{ url_for('payments.pay_mandatory', period_id=inv.billing_period_id) }}" class="btn btn-primary btn-sm">Thanh toán ngay</a>
         {% endif %}
       </div>
     </div>
