@@ -190,8 +190,12 @@
             <td class="text-col text-muted">{{ f.description or '—' }}</td>
             <td class="center-col pe-3 text-nowrap">
               {% if f.is_effective_open %}
-              <button type="button" class="btn btn-outline-primary btn-sm"
-                      onclick="openQuickVolNotif({{ f.id }}, {{ f.name|tojson }}, {{ f.end_date.isoformat()|tojson }})">
+              <button type="button"
+                      class="btn btn-outline-primary btn-sm js-quick-vol-notif"
+                      data-fee-id="{{ f.id }}"
+                      data-fee-name="{{ f.name }}"
+                      data-max-end="{{ f.end_date.isoformat() }}"
+                      onclick="openQuickVolNotifFromBtn(this)">
                 <i class="bi bi-megaphone me-1" aria-hidden="true"></i>Gửi nhắc
               </button>
               {% endif %}
@@ -461,6 +465,13 @@
 function toggleQvManual() {
   const isMan = document.getElementById("qv-scope").value === "MANUAL";
   document.getElementById("qv-manual-wrap").classList.toggle("d-none", !isMan);
+}
+
+function openQuickVolNotifFromBtn(btn) {
+  const feeId = btn.dataset.feeId || "";
+  const feeName = btn.dataset.feeName || "";
+  const maxEndIso = btn.dataset.maxEnd || "";
+  openQuickVolNotif(feeId, feeName, maxEndIso);
 }
 
 function openQuickVolNotif(feeId, feeName, maxEndIso) {

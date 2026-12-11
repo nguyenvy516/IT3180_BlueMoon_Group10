@@ -1263,6 +1263,49 @@ class BlueMoonGroup10IntegrationTest(unittest.TestCase):
         obl_html = self.client.get("/payments/obligations").get_data(as_text=True)
         self.assertIn("period_id=", obl_html)
 
+        # 8. Kiểm tra nút Nhắc nợ (billing_periods) & Gửi nhắc (categories) không bị vỡ dấu ngoặc onclick và gửi được tới cư dân
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("bqt_admin")
+
+        bp_html = self.client.get("/fees/billing-periods").get_data(as_text=True)
+        self.assertIn('onclick="openQuickPeriodNotifFromBtn(this)"', bp_html)
+        self.assertNotIn('onclick="openQuickPeriodNotif(', bp_html)
+
+        cat_html = self.client.get("/fees/categories").get_data(as_text=True)
+        self.assertIn('onclick="openQuickVolNotifFromBtn(this)"', cat_html)
+        self.assertNotIn('onclick="openQuickVolNotif(', cat_html)
+
+        with self.app.app_context():
+            p_nov = BillingPeriod.query.filter_by(period_code="2026-11").first()
+            p_nov_id = p_nov.id
+
+        token = self._get_csrf("/fees/billing-periods")
+        remind_res = self.client.post(
+            "/fees/notifications/send",
+            data={
+                "csrf_token": token,
+                "source_type": "MANDATORY",
+                "billing_period_id": str(p_nov_id),
+                "next_url": "/fees/billing-periods",
+                "target_scope": "DEBT_ONLY",
+                "due_date": (today + timedelta(days=5)).isoformat(),
+                "title": "Thông báo nhắc nộp phí quá hạn kỳ 11/2026",
+                "bank_info": "STK: 190388889999 - Techcombank",
+                "note": "Đề nghị quý hộ hoàn thành sớm.",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(remind_res.status_code, 200)
+        self.assertIn("Đã phát hành thông báo khoản thu thành công", remind_res.get_data(as_text=True))
+
+        # Đăng nhập cư dân 12A05 (đang nợ kỳ 11/2026) -> phải nhận được thông báo nhắc nợ mới
+        token = self._get_csrf("/dashboard")
+        self.client.post("/auth/logout", data={"csrf_token": token})
+        self._login("cudan_12a05")
+        notif_html = self.client.get("/payments/notifications").get_data(as_text=True)
+        self.assertIn("Thông báo nhắc nộp phí quá hạn kỳ 11/2026", notif_html)
+
 
 if __name__ == "__main__":
     unittest.main()
