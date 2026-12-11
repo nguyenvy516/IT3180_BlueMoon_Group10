@@ -15,44 +15,41 @@
 {% endblock %}
 
 {% block content %}
+{% set has_adv = filters.get('floor') or filters.get('gender') or filters.get('age_from') or filters.get('age_to') or filters.get('change_from') or filters.get('change_to') or errors %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 no-print">
-  <div>
-    <h2 class="h5 fw-bold mb-1">Tra cứu đa tiêu chí &amp; Trích xuất danh sách</h2>
-    <p class="text-muted small mb-0">Phục vụ quản lý vận hành và bàn giao báo cáo cho cơ quan chức năng</p>
+  <div class="bm-pill-tabs">
+    <a href="{{ url_for('residents.search', mode='resident', q=filters.get('q', '')) }}" class="bm-pill-tab {% if mode != 'household' %}is-active{% endif %}">
+      Theo Nhân khẩu
+    </a>
+    <a href="{{ url_for('residents.search', mode='household', q=filters.get('q', '')) }}" class="bm-pill-tab {% if mode == 'household' %}is-active{% endif %}">
+      Theo Hộ gia đình
+    </a>
   </div>
   <div class="d-flex flex-wrap gap-2">
     <a href="{{ url_for('residents.export_excel', **filters) }}"
-       class="btn btn-success btn-sm {% if not items %}disabled{% endif %}">
+       class="btn btn-success btn-sm rounded-pill px-3 {% if not items %}disabled{% endif %}">
       <i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>Xuất Excel (.xlsx)
     </a>
-    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="BlueMoon.printReport()" {% if not items %}disabled{% endif %}>
-      <i class="bi bi-printer me-1" aria-hidden="true"></i>In / Lưu PDF
+    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="BlueMoon.printReport()" {% if not items %}disabled{% endif %}>
+      <i class="bi bi-printer me-1" aria-hidden="true"></i>In / PDF
     </button>
   </div>
 </div>
 
+<!-- Progressive Disclosure Search Bar (Clean 1-row default + collapsible advanced filters) -->
 <form method="get" action="{{ url_for('residents.search') }}" class="card bm-card mb-3 no-print" data-no-loading>
-  <div class="card-body">
-    <div class="row g-2">
-      <div class="col-md-3">
-        <label class="form-label small fw-medium mb-1">Chế độ tra cứu</label>
-        <select name="mode" class="form-select form-select-sm">
-          <option value="resident" {% if mode == 'resident' %}selected{% endif %}>Theo Nhân khẩu</option>
-          <option value="household" {% if mode == 'household' %}selected{% endif %}>Theo Hộ gia đình</option>
-        </select>
+  <input type="hidden" name="mode" value="{{ mode }}">
+  <div class="card-body py-2 px-3">
+    <div class="row g-2 align-items-center">
+      <div class="col-12 col-md-5">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search" aria-hidden="true"></i></span>
+          <input type="text" name="q" value="{{ filters.get('q', '') }}" class="form-control border-start-0 bm-bright-input" placeholder="Tìm căn hộ, mã hộ, họ tên, CCCD...">
+        </div>
       </div>
-      <div class="col-md-3">
-        <label class="form-label small fw-medium mb-1">Từ khóa (Căn hộ, Mã hộ, Tên, CCCD)</label>
-        <input type="text" name="q" value="{{ filters.get('q', '') }}" class="form-control form-control-sm" placeholder="VD: 12A05 hoặc 001090012345">
-      </div>
-      <div class="col-md-2">
-        <label class="form-label small fw-medium mb-1">Tầng</label>
-        <input type="text" name="floor" value="{{ filters.get('floor', '') }}" class="form-control form-control-sm" placeholder="VD: 12">
-      </div>
-      <div class="col-md-2">
-        <label class="form-label small fw-medium mb-1">Trạng thái cư trú</label>
-        <select name="residence_status" class="form-select form-select-sm">
-          <option value="">Tất cả</option>
+      <div class="col-6 col-md-3">
+        <select name="residence_status" class="form-select form-select-sm bm-bright-input" aria-label="Trạng thái cư trú">
+          <option value="">Tất cả trạng thái cư trú</option>
           <option value="PERMANENT" {% if filters.get('residence_status') == 'PERMANENT' %}selected{% endif %}>Thường trú</option>
           <option value="TEMPORARY_RESIDENCE" {% if filters.get('residence_status') == 'TEMPORARY_RESIDENCE' %}selected{% endif %}>Tạm trú</option>
           <option value="TEMPORARY_ABSENCE" {% if filters.get('residence_status') == 'TEMPORARY_ABSENCE' %}selected{% endif %}>Tạm vắng</option>
@@ -60,37 +57,51 @@
           <option value="DECEASED" {% if filters.get('residence_status') == 'DECEASED' %}selected{% endif %}>Qua đời</option>
         </select>
       </div>
-      <div class="col-md-2">
-        <label class="form-label small fw-medium mb-1">Giới tính</label>
-        <select name="gender" class="form-select form-select-sm">
-          <option value="">Tất cả</option>
-          <option value="MALE" {% if filters.get('gender') == 'MALE' %}selected{% endif %}>Nam</option>
-          <option value="FEMALE" {% if filters.get('gender') == 'FEMALE' %}selected{% endif %}>Nữ</option>
-        </select>
+      <div class="col-6 col-md-4 d-flex justify-content-end gap-2">
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#advSearchFilters" aria-expanded="{{ 'true' if has_adv else 'false' }}">
+          <i class="bi bi-sliders me-1" aria-hidden="true"></i>Bộ lọc nâng cao
+        </button>
+        <button type="submit" class="btn btn-primary btn-sm px-3">Tìm kiếm</button>
+        {% if filters %}
+        <a href="{{ url_for('residents.search', mode=mode) }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+        {% endif %}
       </div>
-      <div class="col-md-2">
-        <label class="form-label small fw-medium mb-1">Tuổi từ</label>
-        <input type="number" name="age_from" value="{{ filters.get('age_from', '') }}" class="form-control form-control-sm {% if errors.get('age_from') %}is-invalid{% endif %}">
-        {% if errors.get('age_from') %}<div class="invalid-feedback">{{ errors.get('age_from') }}</div>{% endif %}
-      </div>
-      <div class="col-md-2">
-        <label class="form-label small fw-medium mb-1">Tuổi đến</label>
-        <input type="number" name="age_to" value="{{ filters.get('age_to', '') }}" class="form-control form-control-sm {% if errors.get('age_to') %}is-invalid{% endif %}">
-        {% if errors.get('age_to') %}<div class="invalid-feedback">{{ errors.get('age_to') }}</div>{% endif %}
-      </div>
-      <div class="col-md-3">
-        <label class="form-label small fw-medium mb-1">Biến động từ ngày</label>
-        <input type="date" name="change_from" value="{{ filters.get('change_from', '') }}" class="form-control form-control-sm {% if errors.get('change_from') %}is-invalid{% endif %}">
-        {% if errors.get('change_from') %}<div class="invalid-feedback">{{ errors.get('change_from') }}</div>{% endif %}
-      </div>
-      <div class="col-md-3">
-        <label class="form-label small fw-medium mb-1">Biến động đến ngày</label>
-        <input type="date" name="change_to" value="{{ filters.get('change_to', '') }}" class="form-control form-control-sm {% if errors.get('change_to') %}is-invalid{% endif %}">
-        {% if errors.get('change_to') %}<div class="invalid-feedback">{{ errors.get('change_to') }}</div>{% endif %}
-      </div>
-      <div class="col-md-2 d-flex align-items-end gap-2">
-        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Tìm kiếm</button>
-        <a href="{{ url_for('residents.search') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+    </div>
+
+    <div class="collapse {% if has_adv %}show{% endif %} mt-3 pt-3 border-top" id="advSearchFilters">
+      <div class="row g-2">
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium mb-1">Tầng</label>
+          <input type="text" name="floor" value="{{ filters.get('floor', '') }}" class="form-control form-control-sm bm-bright-input" placeholder="VD: 12">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium mb-1">Giới tính</label>
+          <select name="gender" class="form-select form-select-sm bm-bright-input">
+            <option value="">Tất cả</option>
+            <option value="MALE" {% if filters.get('gender') == 'MALE' %}selected{% endif %}>Nam</option>
+            <option value="FEMALE" {% if filters.get('gender') == 'FEMALE' %}selected{% endif %}>Nữ</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium mb-1">Tuổi từ</label>
+          <input type="number" name="age_from" value="{{ filters.get('age_from', '') }}" class="form-control form-control-sm bm-bright-input {% if errors.get('age_from') %}is-invalid{% endif %}">
+          {% if errors.get('age_from') %}<div class="invalid-feedback">{{ errors.get('age_from') }}</div>{% endif %}
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium mb-1">Tuổi đến</label>
+          <input type="number" name="age_to" value="{{ filters.get('age_to', '') }}" class="form-control form-control-sm bm-bright-input {% if errors.get('age_to') %}is-invalid{% endif %}">
+          {% if errors.get('age_to') %}<div class="invalid-feedback">{{ errors.get('age_to') }}</div>{% endif %}
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium mb-1">Biến động từ ngày</label>
+          <input type="date" name="change_from" value="{{ filters.get('change_from', '') }}" class="form-control form-control-sm bm-bright-input {% if errors.get('change_from') %}is-invalid{% endif %}">
+          {% if errors.get('change_from') %}<div class="invalid-feedback">{{ errors.get('change_from') }}</div>{% endif %}
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-medium mb-1">Biến động đến ngày</label>
+          <input type="date" name="change_to" value="{{ filters.get('change_to', '') }}" class="form-control form-control-sm bm-bright-input {% if errors.get('change_to') %}is-invalid{% endif %}">
+          {% if errors.get('change_to') %}<div class="invalid-feedback">{{ errors.get('change_to') }}</div>{% endif %}
+        </div>
       </div>
     </div>
   </div>
@@ -142,7 +153,8 @@
             <th class="center-col ps-3">STT</th>
             <th class="text-col">Số căn hộ – Mã hộ</th>
             <th class="text-col">Họ và tên</th>
-            <th class="center-col">Ngày sinh &amp; Giới tính</th>
+            <th class="center-col">Ngày sinh</th>
+            <th class="center-col">Giới tính</th>
             <th class="num-col">Tuổi</th>
             <th class="text-col">Số CCCD / Định danh</th>
             <th class="text-col pe-3">Quan hệ &amp; Trạng thái</th>
@@ -156,7 +168,9 @@
             <td class="text-col fw-semibold">{{ r.full_name }}</td>
             <td class="center-col">
               {{ r.date_of_birth|date_vn if r.date_of_birth else '—' }}
-              {% if r.gender %}– {{ r.gender|status_label }}{% endif %}
+            </td>
+            <td class="center-col">
+              {{ r.gender|status_label if r.gender else '—' }}
             </td>
             <td class="num-col">{{ calc_age(r.date_of_birth) if r.date_of_birth else '—' }}</td>
             <td class="text-col">{{ r.cccd or 'Chưa cấp' }}</td>

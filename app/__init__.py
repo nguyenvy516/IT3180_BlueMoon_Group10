@@ -44,11 +44,14 @@ from app.models import (
     PaymentAllocation,
     RESIDENCE_MOVED_OUT,
     RESIDENCE_DECEASED,
+    RESIDENCE_TEMPORARY_ABSENCE,
+    RESIDENCE_TEMPORARY_RESIDENCE,
     ROLE_BQT,
     ROLE_RESIDENT,
     Resident,
     STATUS_BADGE_CLASSES,
     STATUS_LABELS,
+    TemporaryResidence,
     User,
     db,
     sync_expired_temporary_records,
@@ -278,7 +281,11 @@ def _register_core_routes(app: Flask) -> None:
     def index():
         if getattr(g, "current_user", None) is not None:
             return redirect(url_for("dashboard"))
-        return redirect(url_for("auth.login"))
+        return render_template("landing.html")
+
+    @app.route("/home", methods=["GET"])
+    def landing():
+        return render_template("landing.html")
 
     @app.route("/dashboard", methods=["GET"])
     @login_required
@@ -318,6 +325,7 @@ def _register_core_routes(app: Flask) -> None:
                 "pending": {"count": 0, "pct": 0.0},
                 "unpaid": {"count": 0, "pct": 0.0},
             }
+            invoices_by_hh: dict[int, Invoice] = {}
             if latest_period:
                 invoices = (
                     Invoice.query.options(
@@ -329,6 +337,7 @@ def _register_core_routes(app: Flask) -> None:
                     .filter_by(billing_period_id=latest_period.id)
                     .all()
                 )
+                invoices_by_hh = {inv.household_id: inv for inv in invoices}
                 latest_expected = sum(inv.total_amount for inv in invoices)
                 latest_collected = sum(inv.paid_amount for inv in invoices)
                 latest_unpaid_count = sum(
@@ -362,6 +371,137 @@ def _register_core_routes(app: Flask) -> None:
                 .all()
             )
 
+            # Dữ liệu thật 30 tầng cho Sa bàn 3D BlueMoon & Mặt bằng từng tầng
+            all_apartments = (
+                Apartment.query.options(
+                    selectinload(Apartment.households)
+                    .selectinload(Household.residents)
+                    .selectinload(Resident.temporary_records),
+                    selectinload(Apartment.households)
+                    .selectinload(Household.hosted_temp_records)
+                    .selectinload(TemporaryResidence.resident),
+                )
+                .filter_by(is_deleted=False)
+                .order_by(Apartment.floor_number.asc(), Apartment.apartment_number.asc())
+                .all()
+            )
+
+            voluntary_rows = (
+                db.session.query(
+                    Payment.household_id,
+                    func.coalesce(func.sum(Payment.amount), 0),
+                    func.count(Payment.id),
+                )
+                .filter(
+                    Payment.payment_type == PAYMENT_VOLUNTARY,
+                    Payment.status == PAYMENT_CONFIRMED,
+                )
+                .group_by(Payment.household_id)
+                .all()
+            )
+            voluntary_by_hh = {
+                hh_id: {"amount": int(total_amt or 0), "count": int(cnt or 0)}
+                for hh_id, total_amt, cnt in voluntary_rows
+            }
+
+            diorama_floors: dict[str, list[dict]] = {}
+            for apt in all_apartments:
+                hh = apt.active_household
+                apt_num = apt.apartment_number
+                area_str = format_area(apt.area_sqm)
+
+                if hh is None:
+                    apt_obj = {
+                        "code": apt_num,
+                        "floor": apt.floor,
+                        "floor_number": apt.floor_number,
+                        "area": area_str + " m²",
+                        "occupied": False,
+                        "owner": "Căn hộ trống",
+                        "household_code": "",
+                        "phone": "",
+                        "members_count": 0,
+                        "res_alert": "",
+                        "status": "VACANT",
+                        "status_label": "Trống",
+                        "total_vnd": "0 ₫",
+                        "paid_vnd": "0 ₫",
+                        "debt_vnd": "0 ₫",
+                        "pending_vnd": "0 ₫",
+                        "remaining_debt": 0,
+                        "fund_vnd": "0 ₫",
+                        "fund_amount": 0,
+                        "reconcile_url": url_for("payments.reconcile_mandatory"),
+                        "household_url": url_for("residents.households", q=apt_num),
+                        "members_url": url_for("residents.members"),
+                        "status_url": url_for("reports.household_status", q=apt_num),
+                    }
+                else:
+                    head = hh.head_resident
+                    members = hh.active_members
+                    temp_res_cnt = sum(
+                        1 for m in members if m.residence_status == RESIDENCE_TEMPORARY_RESIDENCE
+                    )
+                    temp_abs_cnt = sum(
+                        1 for m in members if m.residence_status == RESIDENCE_TEMPORARY_ABSENCE
+                    )
+                    alerts = []
+                    if temp_res_cnt:
+                        alerts.append(f"{temp_res_cnt} tạm trú")
+                    if temp_abs_cnt:
+                        alerts.append(f"{temp_abs_cnt} tạm vắng")
+
+                    inv = invoices_by_hh.get(hh.id)
+                    if inv is not None:
+                        inv_status = inv.status
+                        inv_total = int(inv.total_amount)
+                        inv_paid = int(inv.paid_amount)
+                        inv_pending = int(inv.pending_amount)
+                        inv_debt = int(inv.remaining_debt)
+                    else:
+                        inv_status = "NO_INVOICE"
+                        inv_total = inv_paid = inv_pending = inv_debt = 0
+
+                    vol = voluntary_by_hh.get(hh.id, {"amount": 0, "count": 0})
+                    rec_params = {"lookup_apt": apt_num}
+                    if latest_period:
+                        rec_params["lookup_period_id"] = latest_period.id
+                    if inv_status == INVOICE_PENDING:
+                        rec_params["apt"] = apt_num
+                        rec_params["status"] = PAYMENT_PENDING
+
+                    apt_obj = {
+                        "code": apt_num,
+                        "floor": apt.floor,
+                        "floor_number": apt.floor_number,
+                        "area": area_str + " m²",
+                        "occupied": True,
+                        "owner": head.full_name if head else hh.household_code,
+                        "household_code": hh.household_code,
+                        "phone": hh.contact_phone or "",
+                        "members_count": len(members),
+                        "res_alert": " · ".join(alerts),
+                        "status": inv_status,
+                        "status_label": (
+                            "Chưa chốt kỳ"
+                            if inv_status == "NO_INVOICE"
+                            else get_status_label(inv_status)
+                        ),
+                        "total_vnd": format_vnd(inv_total) + " ₫",
+                        "paid_vnd": format_vnd(inv_paid) + " ₫",
+                        "debt_vnd": format_vnd(inv_debt) + " ₫",
+                        "pending_vnd": format_vnd(inv_pending) + " ₫",
+                        "remaining_debt": inv_debt,
+                        "fund_vnd": format_vnd(vol["amount"]) + " ₫",
+                        "fund_amount": vol["amount"],
+                        "reconcile_url": url_for("payments.reconcile_mandatory", **rec_params),
+                        "household_url": url_for("residents.households", q=apt_num),
+                        "members_url": url_for("residents.members", household_id=hh.id),
+                        "status_url": url_for("reports.household_status", q=apt_num),
+                    }
+
+                diorama_floors.setdefault(str(apt.floor_number), []).append(apt_obj)
+
             return render_template(
                 "dashboard.html",
                 stats={
@@ -379,6 +519,7 @@ def _register_core_routes(app: Flask) -> None:
                     "latest_unpaid_count": latest_unpaid_count,
                     "debt_breakdown": debt_breakdown,
                     "recent_pending_payments": recent_pending_payments,
+                    "diorama_floors": diorama_floors,
                 },
             )
 

@@ -16,46 +16,23 @@
 
 {% block content %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-  <div>
-    <h2 class="h5 fw-bold mb-1">Quản lý hồ sơ Tạm trú &amp; Tạm vắng</h2>
-    <p class="text-muted small mb-0">Tiếp nhận khai báo cư trú có thời hạn, gia hạn và xác nhận kết thúc hồ sơ</p>
+  <div class="bm-pill-tabs" role="navigation" aria-label="Lọc nhanh loại hồ sơ">
+    <a href="{{ url_for('residents.temporary', status=status) }}" class="bm-pill-tab {% if not rtype %}is-active{% endif %}">Tất cả</a>
+    <a href="{{ url_for('residents.temporary', record_type='TEMPORARY_RESIDENCE', status=status) }}" class="bm-pill-tab {% if rtype == 'TEMPORARY_RESIDENCE' %}is-active{% endif %}">Tạm trú</a>
+    <a href="{{ url_for('residents.temporary', record_type='TEMPORARY_ABSENCE', status=status) }}" class="bm-pill-tab {% if rtype == 'TEMPORARY_ABSENCE' %}is-active{% endif %}">Tạm vắng</a>
+    <span class="text-muted mx-1 d-none d-sm-inline">|</span>
+    <a href="{{ url_for('residents.temporary', record_type=rtype, status='ACTIVE') }}" class="bm-pill-tab {% if status == 'ACTIVE' %}is-active{% endif %}">Đang hiệu lực</a>
+    <a href="{{ url_for('residents.temporary', record_type=rtype, status='ENDED') }}" class="bm-pill-tab {% if status == 'ENDED' %}is-active{% endif %}">Đã kết thúc</a>
   </div>
   <div class="d-flex flex-wrap gap-2">
-    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalTamTru">
-      <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Khai báo Tạm trú
-    </button>
-    <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalTamVang">
+    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalTamVang">
       <i class="bi bi-person-dash me-1" aria-hidden="true"></i>Khai báo Tạm vắng
+    </button>
+    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalTamTru">
+      <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Khai báo Tạm trú
     </button>
   </div>
 </div>
-
-<form method="get" action="{{ url_for('residents.temporary') }}" class="card bm-card mb-3" data-no-loading>
-  <div class="card-body py-2 px-3">
-    <div class="row g-2 align-items-end">
-      <div class="col-12 col-sm-4 col-md-3">
-        <label class="form-label small fw-medium mb-1">Loại hồ sơ</label>
-        <select name="record_type" class="form-select form-select-sm">
-          <option value="">Tất cả loại hồ sơ</option>
-          <option value="TEMPORARY_RESIDENCE" {% if rtype == 'TEMPORARY_RESIDENCE' %}selected{% endif %}>Tạm trú</option>
-          <option value="TEMPORARY_ABSENCE" {% if rtype == 'TEMPORARY_ABSENCE' %}selected{% endif %}>Tạm vắng</option>
-        </select>
-      </div>
-      <div class="col-12 col-sm-4 col-md-3">
-        <label class="form-label small fw-medium mb-1">Trạng thái</label>
-        <select name="status" class="form-select form-select-sm">
-          <option value="">Tất cả trạng thái</option>
-          <option value="ACTIVE" {% if status == 'ACTIVE' %}selected{% endif %}>Đang hiệu lực</option>
-          <option value="ENDED" {% if status == 'ENDED' %}selected{% endif %}>Đã kết thúc</option>
-        </select>
-      </div>
-      <div class="col-12 col-sm-auto ms-sm-auto d-flex gap-2">
-        <button type="submit" class="btn btn-primary btn-sm">Lọc hồ sơ</button>
-        <a href="{{ url_for('residents.temporary') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
-      </div>
-    </div>
-  </div>
-</form>
 
 <div class="card bm-card">
   <div class="card-body p-0">
@@ -64,10 +41,9 @@
       <table class="table table-hover align-middle mb-0 small">
         <thead>
           <tr>
-            <th class="text-col ps-3">Mã hồ sơ</th>
-            <th class="text-col">Loại hồ sơ</th>
+            <th class="text-col ps-3">Hồ sơ &amp; Loại</th>
             <th class="text-col">Họ tên &amp; CCCD</th>
-            <th class="text-col">Căn hộ – Mã hộ</th>
+            <th class="text-col">Căn hộ</th>
             <th class="center-col">Thời gian hiệu lực</th>
             <th class="text-col">Thường trú / Nơi đến</th>
             <th class="text-col">Trạng thái</th>
@@ -77,28 +53,36 @@
         <tbody>
           {% for rec in records %}
           <tr>
-            <td class="text-col ps-3"><code>{{ rec.record_code }}</code></td>
-            <td class="text-col">{{ render_status_badge(rec.record_type) }}</td>
-            <td class="text-col">
-              <strong>{{ rec.resident.full_name }}</strong>
-              <div class="text-muted" style="font-size: 0.76rem;">{{ rec.resident.cccd or 'Chưa cấp' }}</div>
+            <td class="text-col ps-3">
+              <div class="mb-1">{{ render_status_badge(rec.record_type) }}</div>
+              <code class="text-muted" style="font-size: 0.72rem;">{{ rec.record_code }}</code>
             </td>
-            <td class="text-col">{{ rec.household.apartment.apartment_number }} – {{ rec.household.household_code }}</td>
-            <td class="center-col">{{ rec.start_date|date_vn }} – {{ rec.end_date|date_vn }}</td>
+            <td class="text-col">
+              <div class="fw-semibold text-dark">{{ rec.resident.full_name }}</div>
+              <div class="text-muted bm-tabular" style="font-size: 0.74rem;">{{ rec.resident.cccd or 'Chưa cấp' }}</div>
+            </td>
+            <td class="text-col">
+              <div class="fw-semibold text-dark">{{ rec.household.apartment.apartment_number }}</div>
+              <div class="text-muted" style="font-size: 0.74rem;">{{ rec.household.household_code }}</div>
+            </td>
+            <td class="center-col text-muted">{{ rec.start_date|date_vn }} – {{ rec.end_date|date_vn }}</td>
             <td class="text-col">{{ rec.permanent_address_or_destination }}</td>
             <td class="text-col">{{ render_status_badge(rec.status) }}</td>
             <td class="center-col pe-3 text-nowrap">
               {% if rec.status == 'ACTIVE' %}
-              <button type="button" class="btn btn-outline-secondary btn-sm"
-                      data-bs-toggle="modal" data-bs-target="#modalExtend{{ rec.id }}">Gia hạn</button>
-              <form method="post" action="{{ url_for('residents.end_temporary', record_id=rec.id) }}" class="d-inline"
-                    data-confirm-title="Xác nhận kết thúc hồ sơ"
-                    data-confirm-message="Chuyển hồ sơ {{ rec.record_code }} sang trạng thái Đã kết thúc?"
-                    data-confirm-btn="Xác nhận kết thúc"
-                    data-confirm-variant="success">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-outline-success btn-sm">Kết thúc</button>
-              </form>
+              <div class="d-inline-flex align-items-center gap-1">
+                <button type="button" class="bm-row-action-btn" data-bs-toggle="modal" data-bs-target="#modalExtend{{ rec.id }}">
+                  Gia hạn
+                </button>
+                <form method="post" action="{{ url_for('residents.end_temporary', record_id=rec.id) }}" class="d-inline"
+                      data-confirm-title="Xác nhận kết thúc hồ sơ"
+                      data-confirm-message="Chuyển hồ sơ {{ rec.record_code }} sang trạng thái Đã kết thúc?"
+                      data-confirm-btn="Xác nhận kết thúc"
+                      data-confirm-variant="success">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="bm-row-action-btn">Kết thúc</button>
+                </form>
+              </div>
               {% else %}
               <span class="text-muted">—</span>
               {% endif %}

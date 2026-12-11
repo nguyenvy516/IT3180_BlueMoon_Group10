@@ -15,47 +15,49 @@
 {% endblock %}
 
 {% block content %}
+<!-- Action Strip + Quick Status Filter Pills -->
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-  <div>
-    <h2 class="h5 fw-bold mb-1">Quản lý Hộ gia đình &amp; Căn hộ</h2>
-    <p class="text-muted small mb-0">
-      Căn hộ đang trống:
-      {% if vacant_apartments %}
-        {% for a in vacant_apartments %}
-          <span class="badge bg-secondary-subtle text-secondary-emphasis me-1">{{ a.apartment_number }} ({{ a.area_sqm|area }} m²)</span>
-        {% endfor %}
-      {% else %}
-        <span>Không có</span>
-      {% endif %}
-    </p>
+  <div class="bm-pill-tabs" role="navigation" aria-label="Lọc nhanh trạng thái hộ">
+    <a href="{{ url_for('residents.households', q=q) }}" class="bm-pill-tab {% if status_filter == '' %}is-active{% endif %}">
+      Tất cả
+    </a>
+    <a href="{{ url_for('residents.households', q=q, status='ACTIVE') }}" class="bm-pill-tab {% if status_filter == 'ACTIVE' %}is-active{% endif %}">
+      Đang cư trú
+    </a>
+    <a href="{{ url_for('residents.households', q=q, status='VACANT') }}" class="bm-pill-tab {% if status_filter == 'VACANT' %}is-active{% endif %}">
+      Căn trống ({{ vacant_apartments|length }})
+    </a>
+    <a href="{{ url_for('residents.households', q=q, status='MOVED_OUT') }}" class="bm-pill-tab {% if status_filter == 'MOVED_OUT' %}is-active{% endif %}">
+      Đã chuyển đi
+    </a>
   </div>
+
   <div class="d-flex flex-wrap gap-2">
-    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalHistory">
-      <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Nhật ký biến động hộ
+    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalHistory">
+      <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Nhật ký biến động
     </button>
-    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateHousehold" onclick="resetCreateHouseholdModal()">
-      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm Căn hộ / Hộ gia đình
+    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalCreateHousehold" onclick="resetCreateHouseholdModal()">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm Căn hộ / Hộ
     </button>
   </div>
 </div>
 
-{% call render_table_toolbar(
-  url_for('residents.households'),
-  search_value=q,
-  search_placeholder="Tìm Mã hộ, Số căn hộ, Chủ hộ, CCCD...",
-  reset_url=url_for('residents.households'),
-  has_filters=(status_filter != '')
-) %}
-  <div class="col-12 col-sm-6 col-md-3">
-    <label for="filter-status" class="form-label small fw-medium mb-1">Trạng thái hộ</label>
-    <select id="filter-status" name="status" class="form-select form-select-sm">
-      <option value="">Tất cả trạng thái</option>
-      <option value="ACTIVE" {% if status_filter == 'ACTIVE' %}selected{% endif %}>Đang cư trú</option>
-      <option value="VACANT" {% if status_filter == 'VACANT' %}selected{% endif %}>Căn hộ trống</option>
-      <option value="MOVED_OUT" {% if status_filter == 'MOVED_OUT' %}selected{% endif %}>Đã chuyển đi</option>
-    </select>
+<!-- Compact Single-Row Search Bar -->
+<form method="get" action="{{ url_for('residents.households') }}" class="card bm-card mb-3" data-no-loading>
+  <input type="hidden" name="status" value="{{ status_filter }}">
+  <div class="card-body py-2 px-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <div class="input-group input-group-sm flex-grow-1" style="min-width: 240px;">
+        <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search" aria-hidden="true"></i></span>
+        <input type="search" name="q" value="{{ q or '' }}" class="form-control border-start-0 bm-bright-input" placeholder="Tìm nhanh theo Mã hộ, Số căn hộ, Tên chủ hộ hoặc CCCD...">
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm px-3">Tìm kiếm</button>
+      {% if q or status_filter %}
+      <a href="{{ url_for('residents.households') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+      {% endif %}
+    </div>
   </div>
-{% endcall %}
+</form>
 
 <div class="card bm-card">
   <div class="card-body p-0">
@@ -64,12 +66,11 @@
       <table class="table table-hover align-middle mb-0 small">
         <thead>
           <tr>
-            <th class="text-col ps-3">Mã hộ gia đình</th>
-            <th class="text-col">Số căn hộ &amp; Tầng</th>
-            <th class="num-col">Diện tích (m²)</th>
-            <th class="text-col">Chủ hộ</th>
-            <th class="center-col">Ngày chuyển đến</th>
+            <th class="text-col ps-3">Căn hộ &amp; Mã hộ</th>
+            <th class="text-col">Chủ hộ &amp; Liên hệ</th>
+            <th class="num-col">Diện tích</th>
             <th class="num-col">Sĩ số</th>
+            <th class="center-col">Ngày đến</th>
             <th class="text-col">Trạng thái</th>
             <th class="center-col pe-3">Thao tác</th>
           </tr>
@@ -78,60 +79,83 @@
           {% for hh in households %}
           {% set head = hh.head_resident %}
           <tr>
-            <td class="text-col ps-3 fw-semibold">{{ hh.household_code }}</td>
-            <td class="text-col">
-              <strong>{{ hh.apartment.apartment_number }}</strong> – {{ hh.apartment.floor }}
+            <td class="text-col ps-3">
+              <div class="fw-semibold text-dark">{{ hh.apartment.apartment_number }} <span class="fw-normal text-muted">&middot; {{ hh.apartment.floor }}</span></div>
+              <div class="text-muted" style="font-size: 0.74rem;">{{ hh.household_code }}</div>
             </td>
-            <td class="num-col">{{ hh.apartment.area_sqm|area }}</td>
             <td class="text-col">
-              {{ head.full_name if head else '—' }}
-              <div class="text-muted" style="font-size: 0.76rem;">{{ hh.contact_phone }}</div>
+              <div class="fw-medium text-dark">{{ head.full_name if head else '—' }}</div>
+              <div class="text-muted" style="font-size: 0.74rem;">{{ hh.contact_phone }}</div>
             </td>
-            <td class="center-col">{{ hh.move_in_date|date_vn }}</td>
-            <td class="num-col fw-semibold">{{ hh.active_member_count }}</td>
+            <td class="num-col text-muted">{{ hh.apartment.area_sqm|area }} m²</td>
+            <td class="num-col fw-semibold text-dark">{{ hh.active_member_count }}</td>
+            <td class="center-col text-muted">{{ hh.move_in_date|date_vn }}</td>
             <td class="text-col">{{ render_status_badge(hh.status) }}</td>
             <td class="center-col pe-3 text-nowrap">
-              <a href="{{ url_for('residents.members', household_id=hh.id) }}" class="btn btn-outline-primary btn-sm">
-                Nhân khẩu
-              </a>
-              <button type="button" class="btn btn-outline-secondary btn-sm"
-                      data-bs-toggle="modal" data-bs-target="#modalEditHH{{ hh.id }}">
-                Cập nhật
-              </button>
-              {% if hh.status == 'ACTIVE' %}
-              <button type="button" class="btn btn-outline-warning btn-sm"
-                      data-bs-toggle="modal" data-bs-target="#modalChangeHH{{ hh.id }}">
-                Biến động
-              </button>
-              {% endif %}
+              <div class="d-inline-flex align-items-center gap-1">
+                <a href="{{ url_for('residents.members', household_id=hh.id) }}" class="bm-row-action-btn">
+                  Nhân khẩu
+                </a>
+                <div class="dropdown">
+                  <button type="button" class="bm-row-more-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Thao tác khác cho hộ {{ hh.household_code }}">
+                    <i class="bi bi-three-dots-vertical"></i>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end shadow-sm border" style="border-radius: 10px; font-size: 0.82rem;">
+                    <li>
+                      <button type="button" class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalEditHH{{ hh.id }}">
+                        <i class="bi bi-pencil me-2 text-muted"></i>Cập nhật thông tin hộ
+                      </button>
+                    </li>
+                    {% if hh.status == 'ACTIVE' %}
+                    <li>
+                      <button type="button" class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalChangeHH{{ hh.id }}">
+                        <i class="bi bi-arrow-left-right me-2 text-muted"></i>Biến động hộ (đổi chủ / chuyển đi)
+                      </button>
+                    </li>
+                    {% endif %}
+                  </ul>
+                </div>
+              </div>
             </td>
           </tr>
           {% endfor %}
 
           {% for apt in filtered_vacant_apartments %}
           <tr class="table-light">
-            <td class="text-col ps-3 text-muted fst-italic">Chưa có hộ</td>
-            <td class="text-col">
-              <strong>{{ apt.apartment_number }}</strong> – {{ apt.floor }}
-              {% if apt.apartment_type == 'PENTHOUSE' %}
-                <span class="badge bg-info-subtle text-info-emphasis ms-1">Penthouse</span>
-              {% endif %}
+            <td class="text-col ps-3">
+              <div class="fw-semibold text-dark">
+                {{ apt.apartment_number }} <span class="fw-normal text-muted">&middot; {{ apt.floor }}</span>
+                {% if apt.apartment_type == 'PENTHOUSE' %}
+                  <span class="badge bg-info-subtle text-info-emphasis ms-1">Penthouse</span>
+                {% endif %}
+              </div>
+              <div class="text-muted fst-italic" style="font-size: 0.74rem;">Chưa có hộ</div>
             </td>
-            <td class="num-col">{{ apt.area_sqm|area }}</td>
             <td class="text-col text-muted">—</td>
-            <td class="center-col text-muted">—</td>
+            <td class="num-col text-muted">{{ apt.area_sqm|area }} m²</td>
             <td class="num-col text-muted">0</td>
+            <td class="center-col text-muted">—</td>
             <td class="text-col">{{ render_status_badge('VACANT') }}</td>
             <td class="center-col pe-3 text-nowrap">
-              <button type="button" class="btn btn-outline-primary btn-sm"
-                      data-bs-toggle="modal" data-bs-target="#modalCreateHousehold"
-                      onclick="openAssignHouseholdToApt('{{ apt.apartment_number }}', '{{ apt.floor }}', '{{ apt.area_sqm }}', '{{ apt.apartment_type }}')">
-                Thêm hộ vào căn
-              </button>
-              <button type="button" class="btn btn-outline-secondary btn-sm"
-                      data-bs-toggle="modal" data-bs-target="#modalEditApt{{ apt.id }}">
-                Cập nhật
-              </button>
+              <div class="d-inline-flex align-items-center gap-1">
+                <button type="button" class="bm-row-action-btn"
+                        data-bs-toggle="modal" data-bs-target="#modalCreateHousehold"
+                        onclick="openAssignHouseholdToApt('{{ apt.apartment_number }}', '{{ apt.floor }}', '{{ apt.area_sqm }}', '{{ apt.apartment_type }}')">
+                  <i class="bi bi-plus-lg"></i>Thêm hộ vào căn
+                </button>
+                <div class="dropdown">
+                  <button type="button" class="bm-row-more-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Thao tác khác cho căn {{ apt.apartment_number }}">
+                    <i class="bi bi-three-dots-vertical"></i>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end shadow-sm border" style="border-radius: 10px; font-size: 0.82rem;">
+                    <li>
+                      <button type="button" class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalEditApt{{ apt.id }}">
+                        <i class="bi bi-pencil me-2 text-muted"></i>Cập nhật căn hộ
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+              </div>
             </td>
           </tr>
           {% endfor %}

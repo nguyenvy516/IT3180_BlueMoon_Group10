@@ -4,87 +4,149 @@
 {% block title %}Trang tổng quan{% endblock %}
 {% block page_title %}Trang tổng quan{% endblock %}
 
-{% block breadcrumb %}
-<nav aria-label="Đường dẫn vị trí" class="bm-breadcrumb mb-3">
-  <ol class="breadcrumb mb-0">
-    <li class="breadcrumb-item active" aria-current="page">Trang tổng quan</li>
-  </ol>
-</nav>
-{% endblock %}
-
 {% block content %}
 {% if current_user.role == ROLE_BQT %}
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
-    <div>
-      <h2 class="h5 fw-bold mb-1">Bảng điều hành Ban quản trị BlueMoon</h2>
-      <p class="text-muted small mb-0">Tổng hợp nhanh tình hình dân cư, công nợ và giao dịch chờ đối soát</p>
-    </div>
+  <!-- 1. Compact Welcome Strip -->
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h2 class="h4 bm-display-title mb-0">
+      Bảng điều hành <span class="bm-moon-highlight">BlueMoon</span>
+    </h2>
     <div class="d-flex flex-wrap gap-2">
-      <a href="{{ url_for('payments.reconcile_mandatory') }}" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Đối soát giao dịch ({{ stats.pending_payments }})
+      <a href="{{ url_for('payments.reconcile_mandatory') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+        Đối soát ({{ stats.pending_payments }})
       </a>
-      <a href="{{ url_for('fees.billing_periods') }}" class="btn btn-primary btn-sm">
-        <i class="bi bi-calendar2-plus me-1" aria-hidden="true"></i>Lập kỳ phí
+      <a href="{{ url_for('fees.billing_periods') }}" class="btn btn-primary btn-sm rounded-pill px-3">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Lập kỳ phí
       </a>
     </div>
   </div>
 
-  <div class="row g-3 mb-4">
-    <div class="col-12 col-sm-6 col-xl-3">
-      {{ render_kpi_card(
-        "Hộ gia đình đang cư trú",
-        stats.active_households,
-        subtitle=stats.occupied_apartments ~ "/" ~ stats.total_apartments ~ " căn hộ có người ở (" ~ stats.vacant_apartments ~ " trống)",
-        icon="bi-house-door-fill",
-        tone="primary",
-        href=url_for('residents.households')
-      ) }}
+  <!-- 2. 4 Clean Minimalist Mercury KPI Tiles -->
+  {% set period_label = stats.latest_period.display_name if stats.latest_period else "hiện hành" %}
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-xl-3">
+      <div class="bm-kpi-minimal">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="bm-kpi-minimal-label mb-0">Thực thu kỳ {{ period_label }}</span>
+          <span class="small fw-semibold bm-tabular" style="color: #15803D;">{{ stats.collection_rate|pct }}</span>
+        </div>
+        <div class="bm-kpi-minimal-value">{{ stats.latest_collected|vnd }} đ</div>
+        <div class="progress mt-2" style="height: 4px; background: #E5E7EB;">
+          <div class="progress-bar" style="width: {{ [0, [100, stats.collection_rate|float]|min]|max }}%; background: #15803D;"></div>
+        </div>
+        <div class="bm-kpi-minimal-sub text-truncate">
+          Phải thu: {{ stats.latest_expected|vnd }} đ &middot; Nợ: {{ stats.latest_debt|vnd }} đ
+        </div>
+        <a href="{{ url_for('reports.mandatory_stats') }}" class="stretched-link" aria-label="Xem thống kê phí bắt buộc"></a>
+      </div>
     </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-      {{ render_kpi_card(
-        "Nhân khẩu hiện diện",
-        stats.active_residents,
-        subtitle="Bao gồm thường trú, tạm trú, tạm vắng",
-        icon="bi-people-fill",
-        tone="info",
-        href=url_for('residents.members')
-      ) }}
+
+    <div class="col-6 col-xl-3">
+      <div class="bm-kpi-minimal">
+        <div class="bm-kpi-minimal-label">Hộ đang cư trú</div>
+        <div class="bm-kpi-minimal-value">{{ stats.active_households }} <span class="fs-6 fw-normal text-muted">/ {{ stats.total_apartments }} căn</span></div>
+        <div class="bm-kpi-minimal-sub">{{ stats.vacant_apartments }} căn hộ đang trống</div>
+        <a href="{{ url_for('residents.households') }}" class="stretched-link" aria-label="Xem hộ gia đình và căn hộ"></a>
+      </div>
     </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-      {% set period_label = stats.latest_period.display_name if stats.latest_period else "Chưa chốt" %}
-      {{ render_kpi_card(
-        "Thực thu kỳ " ~ period_label,
-        stats.latest_collected|vnd ~ " đ",
-        subtitle="Phải thu: " ~ stats.latest_expected|vnd ~ " đ · Còn nợ: " ~ stats.latest_debt|vnd ~ " đ",
-        icon="bi-cash-stack",
-        tone="success",
-        href=url_for('reports.mandatory_stats'),
-        progress=stats.collection_rate,
-        progress_label=stats.collection_rate|pct
-      ) }}
+
+    <div class="col-6 col-xl-3">
+      <div class="bm-kpi-minimal">
+        <div class="bm-kpi-minimal-label">Nhân khẩu hiện diện</div>
+        <div class="bm-kpi-minimal-value">{{ stats.active_residents }} <span class="fs-6 fw-normal text-muted">người</span></div>
+        <div class="bm-kpi-minimal-sub">Thường trú, tạm trú &amp; tạm vắng</div>
+        <a href="{{ url_for('residents.members') }}" class="stretched-link" aria-label="Xem danh sách nhân khẩu"></a>
+      </div>
     </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-      {{ render_kpi_card(
-        "Giao dịch chờ xác nhận",
-        stats.pending_payments,
-        subtitle="Giao dịch trực tuyến cần BQT đối soát",
-        icon="bi-hourglass-split",
-        tone="warning",
-        href=url_for('payments.reconcile_mandatory')
-      ) }}
+
+    <div class="col-6 col-xl-3">
+      <div class="bm-kpi-minimal" style="{% if stats.pending_payments > 0 %}border-color: #C7D2FE; background: #FAFBFF;{% endif %}">
+        <div class="bm-kpi-minimal-label">Chờ BQT đối soát</div>
+        <div class="bm-kpi-minimal-value" style="color: {% if stats.pending_payments > 0 %}var(--bm-primary){% else %}#15803D{% endif %};">
+          {{ stats.pending_payments }} <span class="fs-6 fw-normal text-muted">giao dịch</span>
+        </div>
+        <div class="bm-kpi-minimal-sub">{% if stats.pending_payments > 0 %}Bấm để mở đối soát &rarr;{% else %}Đã xử lý hết giao dịch{% endif %}</div>
+        <a href="{{ url_for('payments.reconcile_mandatory') }}" class="stretched-link" aria-label="Đi tới đối soát giao dịch"></a>
+      </div>
     </div>
   </div>
 
+  <!-- 3. Clean 30-Floor 3D Architectural Diorama Box -->
+  <section class="bm-diorama-card mb-3 no-print"
+           id="bmDioramaRoot"
+           data-img-exterior="{{ url_for('static', filename='img/landing/hero-1-exterior.jpg') }}"
+           data-img-courtyard="{{ url_for('static', filename='img/landing/hero-2-courtyard.jpg') }}"
+           data-img-starlit="{{ url_for('static', filename='img/landing/hero-3-starlit.jpg') }}"
+           data-img-living="{{ url_for('static', filename='img/landing/campaign-1-living.jpg') }}"
+           data-img-community="{{ url_for('static', filename='img/landing/campaign-2-community.jpg') }}"
+           data-households-url="{{ url_for('residents.households') }}"
+           data-reconcile-url="{{ url_for('payments.reconcile_mandatory') }}"
+           aria-label="Mô hình 3D tương tác 30 tầng Chung cư BlueMoon">
+    <div class="bm-diorama-bar py-2 px-3">
+      <div class="d-flex align-items-center gap-2">
+        <h3 class="h6 fw-bold text-dark mb-0">Mô hình 3D Tòa nhà BlueMoon</h3>
+        <span class="text-muted small d-none d-md-inline">&middot; Bấm vào tầng bất kỳ để xem căn hộ</span>
+      </div>
+      <div class="bm-lens-group" role="group" aria-label="Chọn ống kính dữ liệu">
+        <button type="button" class="bm-lens-btn is-active" data-lens="debt">Công nợ</button>
+        <button type="button" class="bm-lens-btn" data-lens="residents">Dân cư</button>
+        <button type="button" class="bm-lens-btn" data-lens="funds">Quỹ</button>
+      </div>
+    </div>
+
+    <div class="bm-diorama-stage">
+      <div class="bm-diorama-canvas-wrap">
+        <canvas id="bmDioramaCanvas"></canvas>
+
+        <!-- Left 30-Floor Elevator Rail -->
+        <div class="bm-elevator-rail" id="bmElevatorRail" aria-label="Thanh chọn nhanh 30 tầng"></div>
+
+        <!-- Minimal Camera Controls -->
+        <div class="bm-diorama-controls">
+          <button type="button" class="bm-cam-btn" id="bmCamAutoSpin" title="Tự động xoay"><i class="bi bi-arrow-repeat"></i><span>Xoay</span></button>
+          <button type="button" class="bm-cam-btn" id="bmCamReset" title="Đặt lại góc nhìn"><i class="bi bi-bullseye"></i><span>Đặt lại</span></button>
+        </div>
+
+        <!-- Compact Legend -->
+        <div class="bm-diorama-legend">
+          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#16a34a;"></span>Xong</span>
+          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#4f5de8;"></span>Chờ duyệt</span>
+          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#e11d48;"></span>Còn nợ</span>
+          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#94a3b8;"></span>Trống</span>
+        </div>
+
+        <!-- Hover Tooltip -->
+        <div class="bm-diorama-tooltip" id="bmDioramaTooltip"></div>
+      </div>
+
+      <!-- Stage 2 Slide-in Floor Interior Panel -->
+      <aside class="bm-floor-panel" id="bmFloorPanel" aria-label="Chi tiết mặt bằng tầng">
+        <div class="d-flex align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light">
+          <div class="min-w-0">
+            <div class="fw-bold text-dark small text-truncate" id="bmFpTitle">Tầng</div>
+            <div class="text-muted" style="font-size: 0.72rem;" id="bmFpSub"></div>
+          </div>
+          <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="bmFpNext" title="Tầng trên" aria-label="Lên tầng trên"><i class="bi bi-chevron-up"></i></button>
+            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="bmFpPrev" title="Tầng dưới" aria-label="Xuống tầng dưới"><i class="bi bi-chevron-down"></i></button>
+            <button type="button" class="btn-close ms-1" id="bmFpClose" aria-label="Đóng bảng tầng"></button>
+          </div>
+        </div>
+        <div class="bm-fp-scroll" id="bmFloorPanelBody"></div>
+      </aside>
+    </div>
+  </section>
+
+  <script id="bmDioramaData" type="application/json">{{ stats.diorama_floors|tojson }}</script>
+
+  <!-- 4. Streamlined Lower 2 Operational Cards -->
   <div class="row g-3">
-    <!-- Khối 1: Bảng rút gọn giao dịch trực tuyến chờ đối soát gần đây -->
     <div class="col-12 col-lg-7">
       <div class="card bm-card h-100">
-        <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <h3 class="h6 fw-bold mb-0">
-            <i class="bi bi-hourglass-split me-2 text-warning" aria-hidden="true"></i>Giao dịch trực tuyến chờ đối soát gần đây
-          </h3>
-          <a href="{{ url_for('payments.reconcile_mandatory') }}" class="btn btn-outline-secondary btn-sm">
-            Đi tới đối soát
+        <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex align-items-center justify-content-between gap-2">
+          <h3 class="h6 fw-bold mb-0">Giao dịch chờ đối soát gần đây</h3>
+          <a href="{{ url_for('payments.reconcile_mandatory') }}" class="small fw-semibold text-decoration-none" style="color: var(--bm-primary);">
+            Đi tới đối soát &rarr;
           </a>
         </div>
         <div class="card-body p-0">
@@ -93,10 +155,9 @@
             <table class="table table-hover align-middle mb-0 small">
               <thead>
                 <tr>
-                  <th class="text-col ps-3">Số căn hộ</th>
-                  <th class="text-col">Loại khoản thu</th>
+                  <th class="text-col ps-3">Căn hộ</th>
+                  <th class="text-col">Khoản thu</th>
                   <th class="num-col">Số tiền (VNĐ)</th>
-                  <th class="center-col">Thời gian gửi</th>
                   <th class="center-col pe-3">Thao tác</th>
                 </tr>
               </thead>
@@ -106,20 +167,17 @@
                 <tr>
                   <td class="text-col ps-3 fw-semibold">
                     {{ p.household.apartment.apartment_number }}
-                    <div class="text-muted fw-normal" style="font-size: 0.75rem;">{{ p.transaction_code }}</div>
+                    <div class="text-muted fw-normal" style="font-size: 0.72rem;">{{ p.transaction_code }} &middot; {{ p.created_at|datetime_vn }}</div>
                   </td>
                   <td class="text-col">
                     {{ p.payment_type|status_label }}
                     {% if p.fee_type %}
-                    <div class="text-muted text-truncate" style="max-width: 190px; font-size: 0.75rem;">{{ p.fee_type.name }}</div>
+                    <div class="text-muted text-truncate" style="max-width: 190px; font-size: 0.72rem;">{{ p.fee_type.name }}</div>
                     {% endif %}
                   </td>
                   <td class="num-col fw-semibold text-dark">{{ p.amount|vnd }}</td>
-                  <td class="center-col text-muted">{{ p.created_at|datetime_vn }}</td>
                   <td class="center-col pe-3">
-                    <a href="{{ target_url }}" class="btn btn-outline-secondary btn-sm">
-                      Đối soát
-                    </a>
+                    <a href="{{ target_url }}" class="btn btn-outline-secondary btn-sm py-0 px-2">Đối soát</a>
                   </td>
                 </tr>
                 {% endfor %}
@@ -129,7 +187,7 @@
           {% else %}
             {{ render_empty_state(
               "Không có giao dịch chờ đối soát",
-              "Tất cả giao dịch trực tuyến do cư dân gửi lên đã được Ban quản trị xử lý.",
+              "Mọi giao dịch trực tuyến cư dân gửi lên đều đã được xử lý.",
               icon="bi-check2-circle"
             ) }}
           {% endif %}
@@ -137,59 +195,63 @@
       </div>
     </div>
 
-    <!-- Khối 2: Tình hình công nợ kỳ hiện tại (Stacked progress + 4 trạng thái) -->
     <div class="col-12 col-lg-5">
       <div class="card bm-card h-100">
-        <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <h3 class="h6 fw-bold mb-0">
-            <i class="bi bi-pie-chart me-2 text-primary" aria-hidden="true"></i>
-            Tình hình công nợ kỳ {{ stats.latest_period.display_name if stats.latest_period else "hiện tại" }}
-          </h3>
-          <a href="{{ url_for('reports.household_status') }}" class="btn btn-outline-secondary btn-sm">
-            Tra cứu hộ
+        <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex align-items-center justify-content-between gap-2">
+          <h3 class="h6 fw-bold mb-0">Cơ cấu công nợ kỳ {{ period_label }}</h3>
+          <a href="{{ url_for('reports.household_status') }}" class="small fw-semibold text-decoration-none" style="color: var(--bm-primary);">
+            Tra cứu hộ &rarr;
           </a>
         </div>
-        <div class="card-body">
+        <div class="card-body py-3 px-3">
           {% set bd = stats.debt_breakdown %}
           {% if bd.total > 0 %}
             <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
               <span>Tổng số hộ có phiếu thu</span>
-              <span class="fw-bold text-dark">{{ bd.total }} hộ</span>
+              <span class="fw-bold text-dark bm-tabular">{{ bd.total }} hộ</span>
             </div>
 
-            <div class="progress-stacked mb-4" style="height: 12px;" role="img" aria-label="Phân bố trạng thái công nợ của {{ bd.total }} hộ gia đình">
+            <div class="progress-stacked mb-3" style="height: 8px;" role="img" aria-label="Phân bố trạng thái công nợ của {{ bd.total }} hộ gia đình">
               <div class="progress" style="width: {{ bd.paid.pct }}%">
-                <div class="progress-bar bg-success" title="Đã hoàn thành: {{ bd.paid.pct|pct }}"></div>
-              </div>
-              <div class="progress" style="width: {{ bd.partial.pct }}%">
-                <div class="progress-bar bg-warning" title="Đóng một phần: {{ bd.partial.pct|pct }}"></div>
+                <div class="progress-bar" style="background-color: #15803D;"></div>
               </div>
               <div class="progress" style="width: {{ bd.pending.pct }}%">
-                <div class="progress-bar bg-info" title="Chờ BQT xác nhận: {{ bd.pending.pct|pct }}"></div>
+                <div class="progress-bar" style="background-color: #4F5DE8;"></div>
+              </div>
+              <div class="progress" style="width: {{ bd.partial.pct }}%">
+                <div class="progress-bar" style="background-color: #9CA3AF;"></div>
               </div>
               <div class="progress" style="width: {{ bd.unpaid.pct }}%">
-                <div class="progress-bar bg-danger" title="Chưa đóng: {{ bd.unpaid.pct|pct }}"></div>
+                <div class="progress-bar" style="background-color: #BE123C;"></div>
               </div>
             </div>
 
-            <ul class="list-group list-group-flush small">
-              <li class="list-group-item px-0 d-flex align-items-center justify-content-between">
-                <span>{{ render_status_badge("PAID") }}</span>
-                <span class="num-col"><strong class="text-dark">{{ bd.paid.count }}</strong> hộ ({{ bd.paid.pct|pct }})</span>
-              </li>
-              <li class="list-group-item px-0 d-flex align-items-center justify-content-between">
-                <span>{{ render_status_badge("PARTIAL") }}</span>
-                <span class="num-col"><strong class="text-dark">{{ bd.partial.count }}</strong> hộ ({{ bd.partial.pct|pct }})</span>
-              </li>
-              <li class="list-group-item px-0 d-flex align-items-center justify-content-between">
-                <span>{{ render_status_badge("PENDING") }}</span>
-                <span class="num-col"><strong class="text-dark">{{ bd.pending.count }}</strong> hộ ({{ bd.pending.pct|pct }})</span>
-              </li>
-              <li class="list-group-item px-0 d-flex align-items-center justify-content-between">
-                <span>{{ render_status_badge("UNPAID") }}</span>
-                <span class="num-col"><strong class="text-dark">{{ bd.unpaid.count }}</strong> hộ ({{ bd.unpaid.pct|pct }})</span>
-              </li>
-            </ul>
+            <div class="row g-2 small">
+              <div class="col-6">
+                <div class="d-flex align-items-center justify-content-between gap-1 p-2 rounded-3 bg-light">
+                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:8px;height:8px;background:#15803D;"></span>Hoàn thành</span>
+                  <span class="bm-tabular text-nowrap"><strong class="text-dark">{{ bd.paid.count }}</strong> <span class="text-muted">({{ bd.paid.pct|pct }})</span></span>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="d-flex align-items-center justify-content-between gap-1 p-2 rounded-3 bg-light">
+                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:8px;height:8px;background:#4F5DE8;"></span>Chờ duyệt</span>
+                  <span class="bm-tabular text-nowrap"><strong class="text-dark">{{ bd.pending.count }}</strong> <span class="text-muted">({{ bd.pending.pct|pct }})</span></span>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="d-flex align-items-center justify-content-between gap-1 p-2 rounded-3 bg-light">
+                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:8px;height:8px;background:#9CA3AF;"></span>Đóng 1 phần</span>
+                  <span class="bm-tabular text-nowrap"><strong class="text-dark">{{ bd.partial.count }}</strong> <span class="text-muted">({{ bd.partial.pct|pct }})</span></span>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="d-flex align-items-center justify-content-between gap-1 p-2 rounded-3 bg-light">
+                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:8px;height:8px;background:#BE123C;"></span>Chưa đóng</span>
+                  <span class="bm-tabular text-nowrap"><strong class="text-dark">{{ bd.unpaid.count }}</strong> <span class="text-muted">({{ bd.unpaid.pct|pct }})</span></span>
+                </div>
+              </div>
+            </div>
           {% else %}
             {{ render_empty_state(
               "Chưa có kỳ thu phí nào được chốt",
@@ -205,11 +267,11 @@
   </div>
 
 {% else %}
-  <!-- Dashboard Cư dân -->
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+  <!-- Dashboard Cư dân (Clean Full-Width Mercury Layout) -->
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div>
-      <h2 class="h5 fw-bold mb-1">
-        Cổng thông tin Căn hộ {{ household.apartment.apartment_number }}
+      <h2 class="h4 bm-display-title mb-1">
+        Cổng thông tin <span class="bm-moon-highlight">Căn hộ {{ household.apartment.apartment_number }}</span>
       </h2>
       <p class="text-muted small mb-0">
         Mã hộ: <strong>{{ household.household_code }}</strong> &bull;
@@ -217,62 +279,54 @@
       </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
-      <a href="{{ url_for('payments.contribute_voluntary') }}" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-heart me-1" aria-hidden="true"></i>Đóng góp quỹ
+      <a href="{{ url_for('payments.contribute_voluntary') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+        Đóng góp quỹ
       </a>
-      <a href="{{ url_for('payments.pay_mandatory') }}" class="btn btn-primary btn-sm">
+      <a href="{{ url_for('payments.pay_mandatory') }}" class="btn btn-primary btn-sm rounded-pill px-3">
         <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>Thanh toán phí
       </a>
     </div>
   </div>
 
   <div class="row g-3 mb-4">
-    <div class="col-12 col-sm-6 col-xl-3">
-      {{ render_kpi_card(
-        "Công nợ phí bắt buộc",
-        stats.total_debt|vnd ~ " đ",
-        subtitle="Tổng dư nợ chưa xác nhận thanh toán",
-        icon="bi-receipt-cutoff",
-        tone="danger" if stats.total_debt > 0 else "success",
-        href=url_for('payments.obligations')
-      ) }}
+    <div class="col-6 col-xl-3">
+      <div class="bm-kpi-minimal">
+        <div class="bm-kpi-minimal-label">Công nợ phí bắt buộc</div>
+        <div class="bm-kpi-minimal-value" style="color: {% if stats.total_debt > 0 %}#BE123C{% else %}#15803D{% endif %};">{{ stats.total_debt|vnd }} đ</div>
+        <div class="bm-kpi-minimal-sub">Dư nợ chưa xác nhận</div>
+        <a href="{{ url_for('payments.obligations') }}" class="stretched-link" aria-label="Xem công nợ"></a>
+      </div>
     </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-      {{ render_kpi_card(
-        "Đang chờ BQT xác nhận",
-        stats.pending_amount|vnd ~ " đ",
-        subtitle="Các giao dịch trực tuyến đã gửi",
-        icon="bi-hourglass-split",
-        tone="warning",
-        href=url_for('payments.history')
-      ) }}
+    <div class="col-6 col-xl-3">
+      <div class="bm-kpi-minimal">
+        <div class="bm-kpi-minimal-label">Chờ BQT xác nhận</div>
+        <div class="bm-kpi-minimal-value" style="color: var(--bm-primary);">{{ stats.pending_amount|vnd }} đ</div>
+        <div class="bm-kpi-minimal-sub">Giao dịch trực tuyến đã gửi</div>
+        <a href="{{ url_for('payments.history') }}" class="stretched-link" aria-label="Xem lịch sử đóng tiền"></a>
+      </div>
     </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-      {{ render_kpi_card(
-        "Thông báo chưa đọc",
-        unread_notif_count,
-        subtitle="Nhấn vào thông báo để xem & đánh dấu đã đọc",
-        icon="bi-bell-fill",
-        tone="primary",
-        href=url_for('payments.notifications')
-      ) }}
+    <div class="col-6 col-xl-3">
+      <div class="bm-kpi-minimal">
+        <div class="bm-kpi-minimal-label">Thông báo chưa đọc</div>
+        <div class="bm-kpi-minimal-value">{{ unread_notif_count }}</div>
+        <div class="bm-kpi-minimal-sub">Bấm để xem thông báo</div>
+        <a href="{{ url_for('payments.notifications') }}" class="stretched-link" aria-label="Xem thông báo thu phí"></a>
+      </div>
     </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-      {{ render_kpi_card(
-        "Thành viên trong hộ",
-        stats.member_count,
-        subtitle="Đã ủng hộ quỹ: " ~ stats.confirmed_voluntary|vnd ~ " đ",
-        icon="bi-people-fill",
-        tone="info",
-        href=url_for('residents.my_household')
-      ) }}
+    <div class="col-6 col-xl-3">
+      <div class="bm-kpi-minimal">
+        <div class="bm-kpi-minimal-label">Thành viên trong hộ</div>
+        <div class="bm-kpi-minimal-value">{{ stats.member_count }} <span class="fs-6 fw-normal text-muted">người</span></div>
+        <div class="bm-kpi-minimal-sub">Đã ủng hộ quỹ: {{ stats.confirmed_voluntary|vnd }} đ</div>
+        <a href="{{ url_for('residents.my_household') }}" class="stretched-link" aria-label="Xem hộ gia đình"></a>
+      </div>
     </div>
   </div>
 
   <div class="card bm-card">
-    <div class="card-header bg-white border-bottom py-3 d-flex align-items-center justify-content-between">
-      <h3 class="h6 fw-bold mb-0"><i class="bi bi-bell me-2 text-primary" aria-hidden="true"></i>Thông báo khoản thu gần đây</h3>
-      <a href="{{ url_for('payments.notifications') }}" class="btn btn-outline-secondary btn-sm">Xem tất cả</a>
+    <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex align-items-center justify-content-between">
+      <h3 class="h6 fw-bold mb-0">Thông báo khoản thu gần đây</h3>
+      <a href="{{ url_for('payments.notifications') }}" class="small fw-semibold text-decoration-none" style="color: var(--bm-primary);">Xem tất cả &rarr;</a>
     </div>
     <div class="list-group list-group-flush">
       {% if stats.recent_notifications %}
@@ -302,5 +356,11 @@
       {% endif %}
     </div>
   </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if current_user.role == ROLE_BQT %}
+<script src="{{ url_for('static', filename='js/diorama3d.js') }}"></script>
 {% endif %}
 {% endblock %}

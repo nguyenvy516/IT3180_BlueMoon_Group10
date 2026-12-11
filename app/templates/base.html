@@ -6,217 +6,46 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}BlueMoon{% endblock %} — Quản lý Thu phí &amp; Cư dân</title>
 
-  <!-- Google Fonts: Be Vietnam Pro -->
+  <!-- Google Fonts: Be Vietnam Pro + Quicksand -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Quicksand:wght@700;800&display=swap" rel="stylesheet">
 
   <!-- Bootstrap 5.3.3 & Bootstrap Icons (CDN) -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 
-  <!-- Clean SaaS Theme -->
+  <!-- BlueMoon Unified Theme -->
   <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
   {% block extra_css %}{% endblock %}
 </head>
 <body>
 <a href="#main-content" class="bm-skip-link no-print">Chuyển tới nội dung chính</a>
 
-{% macro render_sidebar_nav() %}
-  <div class="bm-brand d-flex align-items-center gap-2 px-3 py-3 border-bottom border-white border-opacity-10">
-    <div class="bm-brand-logo" aria-hidden="true">
-      <i class="bi bi-buildings-fill"></i>
-    </div>
-    <div>
-      <div class="fw-bold text-white lh-sm">BlueMoon</div>
-      <div class="bm-brand-sub">Quản lý Thu phí &amp; Cư dân</div>
-    </div>
-  </div>
-
-  <nav class="bm-nav-scroll p-2 px-3 flex-grow-1 overflow-y-auto" aria-label="Điều hướng chính">
-    <ul class="nav flex-column gap-1">
-      <li class="nav-item">
-        <a class="nav-link bm-nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}"
-           href="{{ url_for('dashboard') }}"
-           {% if request.endpoint == 'dashboard' %}aria-current="page"{% endif %}>
-          <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
-          <span>Trang tổng quan</span>
-        </a>
-      </li>
-
-      {% if current_user and current_user.role == ROLE_BQT %}
-        <li class="bm-nav-heading">Quản lý dân cư</li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'residents.households' %}active{% endif %}"
-             href="{{ url_for('residents.households') }}"
-             {% if request.endpoint == 'residents.households' %}aria-current="page"{% endif %}>
-            <i class="bi bi-house-door" aria-hidden="true"></i>
-            <span>Hộ gia đình &amp; Căn hộ</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'residents.members' %}active{% endif %}"
-             href="{{ url_for('residents.members') }}"
-             {% if request.endpoint == 'residents.members' %}aria-current="page"{% endif %}>
-            <i class="bi bi-people" aria-hidden="true"></i>
-            <span>Nhân khẩu &amp; Biến động</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'residents.temporary' %}active{% endif %}"
-             href="{{ url_for('residents.temporary') }}"
-             {% if request.endpoint == 'residents.temporary' %}aria-current="page"{% endif %}>
-            <i class="bi bi-person-vcard" aria-hidden="true"></i>
-            <span>Tạm trú &amp; Tạm vắng</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'residents.search' %}active{% endif %}"
-             href="{{ url_for('residents.search') }}"
-             {% if request.endpoint == 'residents.search' %}aria-current="page"{% endif %}>
-            <i class="bi bi-search" aria-hidden="true"></i>
-            <span>Tra cứu &amp; Xuất DS</span>
-          </a>
-        </li>
-
-        <li class="bm-nav-heading">Khoản thu &amp; Thông báo</li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'fees.categories' %}active{% endif %}"
-             href="{{ url_for('fees.categories') }}"
-             {% if request.endpoint == 'fees.categories' %}aria-current="page"{% endif %}>
-            <i class="bi bi-tags" aria-hidden="true"></i>
-            <span>Danh mục khoản thu</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'fees.billing_periods' %}active{% endif %}"
-             href="{{ url_for('fees.billing_periods') }}"
-             {% if request.endpoint == 'fees.billing_periods' %}aria-current="page"{% endif %}>
-            <i class="bi bi-calendar2-check" aria-hidden="true"></i>
-            <span>Lập kỳ phí bắt buộc</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'fees.send_notifications' %}active{% endif %}"
-             href="{{ url_for('fees.send_notifications') }}"
-             {% if request.endpoint == 'fees.send_notifications' %}aria-current="page"{% endif %}>
-            <i class="bi bi-megaphone" aria-hidden="true"></i>
-            <span>Gửi thông báo thu phí</span>
-          </a>
-        </li>
-
-        <li class="bm-nav-heading">Thu phí &amp; Đối soát</li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link d-flex align-items-center justify-content-between {% if request.endpoint == 'payments.reconcile_mandatory' %}active{% endif %}"
-             href="{{ url_for('payments.reconcile_mandatory') }}"
-             {% if request.endpoint == 'payments.reconcile_mandatory' %}aria-current="page"{% endif %}>
-            <span class="d-flex align-items-center gap-2">
-              <i class="bi bi-cash-coin" aria-hidden="true"></i>
-              <span>Thu &amp; Đối soát phí</span>
-            </span>
-            {% if pending_mandatory_count > 0 %}
-            <span class="badge rounded-pill bg-warning text-dark" aria-label="{{ pending_mandatory_count }} giao dịch chờ đối soát">{{ pending_mandatory_count }}</span>
-            {% endif %}
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link d-flex align-items-center justify-content-between {% if request.endpoint == 'payments.reconcile_voluntary' %}active{% endif %}"
-             href="{{ url_for('payments.reconcile_voluntary') }}"
-             {% if request.endpoint == 'payments.reconcile_voluntary' %}aria-current="page"{% endif %}>
-            <span class="d-flex align-items-center gap-2">
-              <i class="bi bi-heart" aria-hidden="true"></i>
-              <span>Thu &amp; Đối soát quỹ</span>
-            </span>
-            {% if pending_voluntary_count > 0 %}
-            <span class="badge rounded-pill bg-warning text-dark" aria-label="{{ pending_voluntary_count }} đóng góp chờ đối soát">{{ pending_voluntary_count }}</span>
-            {% endif %}
-          </a>
-        </li>
-
-        <li class="bm-nav-heading">Thống kê báo cáo</li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'reports.household_status' %}active{% endif %}"
-             href="{{ url_for('reports.household_status') }}"
-             {% if request.endpoint == 'reports.household_status' %}aria-current="page"{% endif %}>
-            <i class="bi bi-card-checklist" aria-hidden="true"></i>
-            <span>Trạng thái đóng phí hộ</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'reports.mandatory_stats' %}active{% endif %}"
-             href="{{ url_for('reports.mandatory_stats') }}"
-             {% if request.endpoint == 'reports.mandatory_stats' %}aria-current="page"{% endif %}>
-            <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
-            <span>Thống kê phí bắt buộc</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'reports.voluntary_stats' %}active{% endif %}"
-             href="{{ url_for('reports.voluntary_stats') }}"
-             {% if request.endpoint == 'reports.voluntary_stats' %}aria-current="page"{% endif %}>
-            <i class="bi bi-pie-chart" aria-hidden="true"></i>
-            <span>Thống kê đóng góp quỹ</span>
-          </a>
-        </li>
-
-      {% elif current_user and current_user.role == ROLE_RESIDENT %}
-        <li class="bm-nav-heading">Cổng thông tin Cư dân</li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'residents.my_household' %}active{% endif %}"
-             href="{{ url_for('residents.my_household') }}"
-             {% if request.endpoint == 'residents.my_household' %}aria-current="page"{% endif %}>
-            <i class="bi bi-house-heart" aria-hidden="true"></i>
-            <span>Thông tin hộ gia đình</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link d-flex align-items-center justify-content-between {% if request.endpoint in ('payments.notifications', 'payments.notification_detail') %}active{% endif %}"
-             href="{{ url_for('payments.notifications') }}"
-             {% if request.endpoint in ('payments.notifications', 'payments.notification_detail') %}aria-current="page"{% endif %}>
-            <span class="d-flex align-items-center gap-2">
-              <i class="bi bi-bell" aria-hidden="true"></i>
-              <span>Thông báo thu phí</span>
-            </span>
-            {% if unread_notif_count > 0 %}
-            <span class="badge rounded-pill bg-danger" aria-label="{{ unread_notif_count }} thông báo chưa đọc">{{ unread_notif_count }}</span>
-            {% endif %}
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'payments.obligations' %}active{% endif %}"
-             href="{{ url_for('payments.obligations') }}"
-             {% if request.endpoint == 'payments.obligations' %}aria-current="page"{% endif %}>
-            <i class="bi bi-receipt" aria-hidden="true"></i>
-            <span>Khoản thu &amp; Công nợ</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'payments.pay_mandatory' %}active{% endif %}"
-             href="{{ url_for('payments.pay_mandatory') }}"
-             {% if request.endpoint == 'payments.pay_mandatory' %}aria-current="page"{% endif %}>
-            <i class="bi bi-qr-code-scan" aria-hidden="true"></i>
-            <span>Thanh toán phí bắt buộc</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'payments.contribute_voluntary' %}active{% endif %}"
-             href="{{ url_for('payments.contribute_voluntary') }}"
-             {% if request.endpoint == 'payments.contribute_voluntary' %}aria-current="page"{% endif %}>
-            <i class="bi bi-heart-fill" aria-hidden="true"></i>
-            <span>Đóng góp tự nguyện</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link bm-nav-link {% if request.endpoint == 'payments.history' %}active{% endif %}"
-             href="{{ url_for('payments.history') }}"
-             {% if request.endpoint == 'payments.history' %}aria-current="page"{% endif %}>
-            <i class="bi bi-clock-history" aria-hidden="true"></i>
-            <span>Lịch sử đóng tiền</span>
-          </a>
-        </li>
-      {% endif %}
-    </ul>
-  </nav>
+{% macro render_brand_emblem(size=36) %}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="bmLogoBg" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#4F5DE8"/>
+    </linearGradient>
+    <linearGradient id="bmMoonGrad" x1="8" y1="6" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="100%" stop-color="#C7D2FE"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#bmLogoBg)"/>
+  <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="10.25" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
+  <path d="M18.5 9.2C13.6 9.9 10 14.1 10 19.2C10 24.8 14.5 29.3 20.1 29.3C23.5 29.3 26.5 27.6 28.4 25C26.9 25.5 25.3 25.7 23.6 25.4C18.8 24.5 15.6 19.9 16.5 15.1C16.9 12.9 17.6 10.9 18.5 9.2Z" fill="url(#bmMoonGrad)"/>
+  <rect x="21" y="16" width="9" height="16" rx="2.2" fill="#F8FAFC"/>
+  <rect x="23" y="18.5" width="2" height="2" rx="0.5" fill="#F59E0B"/>
+  <rect x="26" y="18.5" width="2" height="2" rx="0.5" fill="#4F5DE8"/>
+  <rect x="23" y="22" width="2" height="2" rx="0.5" fill="#F59E0B"/>
+  <rect x="26" y="22" width="2" height="2" rx="0.5" fill="#F59E0B"/>
+  <rect x="23" y="25.5" width="2" height="2" rx="0.5" fill="#4F5DE8"/>
+  <rect x="26" y="25.5" width="2" height="2" rx="0.5" fill="#F59E0B"/>
+  <path d="M29 9.5L29.8 11.7L32 12.5L29.8 13.3L29 15.5L28.2 13.3L26 12.5L28.2 11.7L29 9.5Z" fill="#FEF08A"/>
+</svg>
 {% endmacro %}
 
 <!-- Hệ thống Toast Notification nổi góc trên bên phải -->
@@ -242,36 +71,253 @@
 {% endwith %}
 
 {% if current_user %}
-<div class="bm-shell d-flex min-vh-100">
-  <!-- Desktop Left Sidebar (>= 992px) -->
-  <aside class="bm-sidebar d-none d-lg-flex flex-column no-print">
-    {{ render_sidebar_nav() }}
-  </aside>
+{% set ep = request.endpoint or '' %}
+{% set is_res_group = ep in ('residents.households', 'residents.members', 'residents.temporary', 'residents.search') %}
+{% set is_fee_group = ep in ('fees.categories', 'fees.billing_periods', 'fees.send_notifications') %}
+{% set is_pay_group = ep in ('payments.reconcile_mandatory', 'payments.reconcile_voluntary') %}
+{% set is_rep_group = ep in ('reports.household_status', 'reports.mandatory_stats', 'reports.voluntary_stats') %}
+{% set total_pending = (pending_mandatory_count or 0) + (pending_voluntary_count or 0) %}
 
-  <!-- Mobile Offcanvas Sidebar (< 992px, hỗ trợ tốt từ 375px) -->
-  <div class="offcanvas offcanvas-start bm-sidebar-offcanvas d-lg-none no-print" tabindex="-1" id="bmMobileSidebar" aria-label="Menu điều hướng di động">
-    <div class="offcanvas-body p-0 d-flex flex-column h-100">
-      {{ render_sidebar_nav() }}
+<div class="d-flex flex-column min-vh-100">
+  <!-- Single Cosmic Starry Horizontal Topbar -->
+  <header class="bm-cosmic-header no-print">
+    <div class="bm-cosmic-bg" aria-hidden="true">
+      <div class="bm-cosmic-stars"></div>
+      <span class="bm-comet bm-comet-1"></span>
+      <span class="bm-comet bm-comet-2"></span>
+      <span class="bm-comet bm-comet-3"></span>
     </div>
-  </div>
 
-  <!-- Main Workspace -->
-  <div class="bm-main flex-grow-1 d-flex flex-column min-w-0">
-    <!-- Topbar -->
-    <header class="bm-topbar bg-white border-bottom px-3 px-md-4 py-2 d-flex align-items-center justify-content-between gap-2 sticky-top no-print">
-      <div class="d-flex align-items-center gap-2 min-w-0">
-        <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#bmMobileSidebar" aria-controls="bmMobileSidebar" aria-label="Mở thanh điều hướng">
+    <div class="bm-header-inner">
+      <div class="d-flex align-items-center gap-2 gap-lg-3 min-w-0">
+        <!-- Mobile Menu Button (< 992px) -->
+        <button class="bm-header-btn d-lg-none px-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#bmMobileNav" aria-controls="bmMobileNav" aria-label="Mở thanh điều hướng">
           <i class="bi bi-list fs-5" aria-hidden="true"></i>
         </button>
-        <h1 class="h6 mb-0 fw-bold text-dark text-truncate">
-          {% block page_title %}Trang tổng quan{% endblock %}
-        </h1>
+
+        <!-- Brand Emblem -->
+        <a href="{{ url_for('dashboard') }}" class="bm-brand-link">
+          {{ render_brand_emblem(34) }}
+          <div class="d-none d-sm-block">
+            <div class="bm-brand-wordmark">BlueMoon</div>
+            <div class="bm-brand-sub">Quản lý Thu phí &amp; Cư dân</div>
+          </div>
+        </a>
+
+        <!-- Desktop Horizontal Navigation (>= 992px) -->
+        <nav class="d-none d-lg-block" aria-label="Điều hướng chính">
+          <ul class="bm-topnav">
+            <li>
+              <a class="bm-topnav-link {% if ep == 'dashboard' %}active{% endif %}"
+                 href="{{ url_for('dashboard') }}"
+                 {% if ep == 'dashboard' %}aria-current="page"{% endif %}>
+                <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
+                <span>Tổng quan</span>
+              </a>
+            </li>
+
+            {% if current_user.role == ROLE_BQT %}
+              <!-- Dropdown 1: Dân cư -->
+              <li class="bm-dd-wrap">
+                <button type="button" class="bm-dd-trigger {% if is_res_group %}active{% endif %}" aria-expanded="false">
+                  <i class="bi bi-people" aria-hidden="true"></i>
+                  <span>Dân cư</span>
+                  <i class="bi bi-chevron-down bm-dd-caret" aria-hidden="true"></i>
+                </button>
+                <div class="bm-dd-panel">
+                  <div class="bm-dd-card">
+                    <a class="bm-dd-item {% if ep == 'residents.households' %}active{% endif %}" href="{{ url_for('residents.households') }}" data-cmd-item data-cmd-group="Dân cư">
+                      <span class="bm-dd-icon"><i class="bi bi-house-door"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Hộ gia đình &amp; Căn hộ</div>
+                        <div class="bm-dd-desc">Quản lý căn hộ, chủ hộ và tình trạng cư trú</div>
+                      </span>
+                    </a>
+                    <a class="bm-dd-item {% if ep == 'residents.members' %}active{% endif %}" href="{{ url_for('residents.members') }}" data-cmd-item data-cmd-group="Dân cư">
+                      <span class="bm-dd-icon"><i class="bi bi-people"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Nhân khẩu &amp; Biến động</div>
+                        <div class="bm-dd-desc">Thêm, cập nhật và theo dõi biến động cư dân</div>
+                      </span>
+                    </a>
+                    <a class="bm-dd-item {% if ep == 'residents.temporary' %}active{% endif %}" href="{{ url_for('residents.temporary') }}" data-cmd-item data-cmd-group="Dân cư">
+                      <span class="bm-dd-icon"><i class="bi bi-person-vcard"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Tạm trú &amp; Tạm vắng</div>
+                        <div class="bm-dd-desc">Khai báo và quản lý thời hạn cư trú</div>
+                      </span>
+                    </a>
+                    <a class="bm-dd-item {% if ep == 'residents.search' %}active{% endif %}" href="{{ url_for('residents.search') }}" data-cmd-item data-cmd-group="Dân cư">
+                      <span class="bm-dd-icon"><i class="bi bi-search"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Tra cứu &amp; Xuất DS</div>
+                        <div class="bm-dd-desc">Tìm kiếm nhanh và xuất danh sách Excel</div>
+                      </span>
+                    </a>
+                  </div>
+                </div>
+              </li>
+
+              <!-- Dropdown 2: Khoản thu -->
+              <li class="bm-dd-wrap">
+                <button type="button" class="bm-dd-trigger {% if is_fee_group %}active{% endif %}" aria-expanded="false">
+                  <i class="bi bi-tags" aria-hidden="true"></i>
+                  <span>Khoản thu</span>
+                  <i class="bi bi-chevron-down bm-dd-caret" aria-hidden="true"></i>
+                </button>
+                <div class="bm-dd-panel">
+                  <div class="bm-dd-card">
+                    <a class="bm-dd-item {% if ep == 'fees.categories' %}active{% endif %}" href="{{ url_for('fees.categories') }}" data-cmd-item data-cmd-group="Khoản thu">
+                      <span class="bm-dd-icon"><i class="bi bi-tags"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Danh mục khoản thu</div>
+                        <div class="bm-dd-desc">Cấu hình biểu phí bắt buộc &amp; quỹ tự nguyện</div>
+                      </span>
+                    </a>
+                    <a class="bm-dd-item {% if ep == 'fees.billing_periods' %}active{% endif %}" href="{{ url_for('fees.billing_periods') }}" data-cmd-item data-cmd-group="Khoản thu">
+                      <span class="bm-dd-icon"><i class="bi bi-calendar2-check"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Lập kỳ phí bắt buộc</div>
+                        <div class="bm-dd-desc">Tạo kỳ thu tháng và sinh công nợ hàng loạt</div>
+                      </span>
+                    </a>
+                    <a class="bm-dd-item {% if ep == 'fees.send_notifications' %}active{% endif %}" href="{{ url_for('fees.send_notifications') }}" data-cmd-item data-cmd-group="Khoản thu">
+                      <span class="bm-dd-icon"><i class="bi bi-megaphone"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Gửi thông báo thu phí</div>
+                        <div class="bm-dd-desc">Phát hành thông báo thu tới từng hộ dân</div>
+                      </span>
+                    </a>
+                  </div>
+                </div>
+              </li>
+
+              <!-- Dropdown 3: Thu & Đối soát -->
+              <li class="bm-dd-wrap">
+                <button type="button" class="bm-dd-trigger {% if is_pay_group %}active{% endif %}" aria-expanded="false">
+                  <i class="bi bi-cash-coin" aria-hidden="true"></i>
+                  <span>Thu &amp; Đối soát</span>
+                  {% if total_pending > 0 %}
+                  <span class="bm-badge-indigo" aria-label="{{ total_pending }} giao dịch chờ đối soát">{{ total_pending }}</span>
+                  {% endif %}
+                  <i class="bi bi-chevron-down bm-dd-caret" aria-hidden="true"></i>
+                </button>
+                <div class="bm-dd-panel">
+                  <div class="bm-dd-card">
+                    <a class="bm-dd-item {% if ep == 'payments.reconcile_mandatory' %}active{% endif %}" href="{{ url_for('payments.reconcile_mandatory') }}" data-cmd-item data-cmd-group="Thu & Đối soát">
+                      <span class="bm-dd-icon"><i class="bi bi-cash-coin"></i></span>
+                      <span class="flex-grow-1">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                          <span class="bm-dd-title">Thu &amp; Đối soát phí</span>
+                          {% if pending_mandatory_count > 0 %}
+                          <span class="bm-badge-indigo">{{ pending_mandatory_count }}</span>
+                          {% endif %}
+                        </div>
+                        <div class="bm-dd-desc">Duyệt VietQR &amp; thu tiền mặt phí bắt buộc</div>
+                      </span>
+                    </a>
+                    <a class="bm-dd-item {% if ep == 'payments.reconcile_voluntary' %}active{% endif %}" href="{{ url_for('payments.reconcile_voluntary') }}" data-cmd-item data-cmd-group="Thu & Đối soát">
+                      <span class="bm-dd-icon"><i class="bi bi-heart"></i></span>
+                      <span class="flex-grow-1">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                          <span class="bm-dd-title">Thu &amp; Đối soát quỹ</span>
+                          {% if pending_voluntary_count > 0 %}
+                          <span class="bm-badge-indigo">{{ pending_voluntary_count }}</span>
+                          {% endif %}
+                        </div>
+                        <div class="bm-dd-desc">Xác nhận khoản đóng góp tự nguyện của cư dân</div>
+                      </span>
+                    </a>
+                  </div>
+                </div>
+              </li>
+
+              <!-- Dropdown 4: Báo cáo -->
+              <li class="bm-dd-wrap">
+                <button type="button" class="bm-dd-trigger {% if is_rep_group %}active{% endif %}" aria-expanded="false">
+                  <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+                  <span>Báo cáo</span>
+                  <i class="bi bi-chevron-down bm-dd-caret" aria-hidden="true"></i>
+                </button>
+                <div class="bm-dd-panel">
+                  <div class="bm-dd-card">
+                    <a class="bm-dd-item {% if ep == 'reports.household_status' %}active{% endif %}" href="{{ url_for('reports.household_status') }}" data-cmd-item data-cmd-group="Báo cáo">
+                      <span class="bm-dd-icon"><i class="bi bi-card-checklist"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Trạng thái đóng phí hộ</div>
+                        <div class="bm-dd-desc">Theo dõi tỷ lệ hoàn thành &amp; công nợ từng căn</div>
+                      </span>
+                    </a>
+                    <a class="bm-dd-item {% if ep == 'reports.mandatory_stats' %}active{% endif %}" href="{{ url_for('reports.mandatory_stats') }}" data-cmd-item data-cmd-group="Báo cáo">
+                      <span class="bm-dd-icon"><i class="bi bi-bar-chart-line"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Thống kê phí bắt buộc</div>
+                        <div class="bm-dd-desc">Biểu đồ doanh thu &amp; xuất báo cáo theo kỳ</div>
+                      </span>
+                    </a>
+                    <a class="bm-dd-item {% if ep == 'reports.voluntary_stats' %}active{% endif %}" href="{{ url_for('reports.voluntary_stats') }}" data-cmd-item data-cmd-group="Báo cáo">
+                      <span class="bm-dd-icon"><i class="bi bi-pie-chart"></i></span>
+                      <span>
+                        <div class="bm-dd-title">Thống kê đóng góp quỹ</div>
+                        <div class="bm-dd-desc">Tổng hợp minh bạch các quỹ cộng đồng</div>
+                      </span>
+                    </a>
+                  </div>
+                </div>
+              </li>
+
+            {% elif current_user.role == ROLE_RESIDENT %}
+              <li>
+                <a class="bm-topnav-link {% if ep == 'residents.my_household' %}active{% endif %}" href="{{ url_for('residents.my_household') }}" data-cmd-item data-cmd-group="Cư dân">
+                  <i class="bi bi-house-heart" aria-hidden="true"></i>
+                  <span>Hộ gia đình</span>
+                </a>
+              </li>
+              <li>
+                <a class="bm-topnav-link {% if ep == 'payments.obligations' %}active{% endif %}" href="{{ url_for('payments.obligations') }}" data-cmd-item data-cmd-group="Cư dân">
+                  <i class="bi bi-receipt" aria-hidden="true"></i>
+                  <span>Công nợ</span>
+                </a>
+              </li>
+              <li>
+                <a class="bm-topnav-link {% if ep == 'payments.pay_mandatory' %}active{% endif %}" href="{{ url_for('payments.pay_mandatory') }}" data-cmd-item data-cmd-group="Cư dân">
+                  <i class="bi bi-qr-code-scan" aria-hidden="true"></i>
+                  <span>Thanh toán phí</span>
+                </a>
+              </li>
+              <li>
+                <a class="bm-topnav-link {% if ep == 'payments.contribute_voluntary' %}active{% endif %}" href="{{ url_for('payments.contribute_voluntary') }}" data-cmd-item data-cmd-group="Cư dân">
+                  <i class="bi bi-heart" aria-hidden="true"></i>
+                  <span>Đóng góp quỹ</span>
+                </a>
+              </li>
+              <li>
+                <a class="bm-topnav-link {% if ep == 'payments.history' %}active{% endif %}" href="{{ url_for('payments.history') }}" data-cmd-item data-cmd-group="Cư dân">
+                  <i class="bi bi-clock-history" aria-hidden="true"></i>
+                  <span>Lịch sử</span>
+                </a>
+              </li>
+            {% endif %}
+          </ul>
+        </nav>
       </div>
 
-      <div class="d-flex align-items-center gap-2 gap-md-3">
+      <!-- Right Controls: Command Palette, Landing Preview, Bell (Resident), Account -->
+      <div class="d-flex align-items-center gap-2">
+        <button type="button" class="bm-header-btn d-none d-xl-inline-flex" id="bmCmdOpenBtn" aria-label="Mở tìm kiếm nhanh (Ctrl+K)">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <span>Tìm nhanh</span>
+          <span class="bm-kbd">Ctrl K</span>
+        </button>
+
+        <a href="{{ url_for('landing') }}" class="bm-header-btn d-none d-xl-inline-flex" title="Xem trang giới thiệu BlueMoon">
+          <i class="bi bi-globe2" aria-hidden="true"></i>
+          <span>Trang chủ</span>
+        </a>
+
         {% if current_user.role == ROLE_RESIDENT %}
         <a href="{{ url_for('payments.notifications') }}"
-           class="btn btn-outline-secondary position-relative bm-bell-btn"
+           class="bm-bell-btn position-relative"
            title="Thông báo thu phí"
            aria-label="Thông báo thu phí ({{ unread_notif_count }} chưa đọc)">
           <i class="bi bi-bell fs-6" aria-hidden="true"></i>
@@ -285,24 +331,29 @@
 
         <!-- Account Dropdown -->
         <div class="dropdown">
-          <button class="btn btn-outline-secondary dropdown-toggle d-flex align-items-center gap-2 py-1 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu tài khoản cá nhân">
+          <button class="bm-header-btn dropdown-toggle py-1 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu tài khoản cá nhân">
             <span class="bm-avatar" aria-hidden="true">{{ current_user.full_name[:1]|upper }}</span>
             <span class="d-none d-sm-inline text-start lh-sm">
-              <span class="d-block small fw-semibold text-dark">{{ current_user.full_name }}</span>
-              <span class="d-block text-muted" style="font-size: 0.72rem;">
+              <span class="d-block small fw-semibold text-white">{{ current_user.full_name }}</span>
+              <span class="d-block" style="font-size: 0.68rem; color: rgba(219, 234, 254, 0.78);">
                 {{ current_user.role|status_label }}{% if current_user.household %} &bull; Căn {{ current_user.household.apartment.apartment_number }}{% endif %}
               </span>
             </span>
           </button>
-          <ul class="dropdown-menu dropdown-menu-end shadow-sm border">
+          <ul class="dropdown-menu dropdown-menu-end shadow border mt-2" style="border-radius: 12px; min-width: 215px;">
             <li>
-              <a class="dropdown-item" href="{{ url_for('auth.profile') }}">
+              <a class="dropdown-item py-2" href="{{ url_for('auth.profile') }}">
                 <i class="bi bi-person me-2 text-muted" aria-hidden="true"></i>Thông tin cá nhân
               </a>
             </li>
             <li>
-              <a class="dropdown-item" href="{{ url_for('auth.change_password') }}">
+              <a class="dropdown-item py-2" href="{{ url_for('auth.change_password') }}">
                 <i class="bi bi-key me-2 text-muted" aria-hidden="true"></i>Đổi mật khẩu
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item py-2" href="{{ url_for('landing') }}">
+                <i class="bi bi-globe2 me-2 text-muted" aria-hidden="true"></i>Trang giới thiệu BlueMoon
               </a>
             </li>
             <li><hr class="dropdown-divider"></li>
@@ -315,7 +366,7 @@
                     data-confirm-btn="Xác nhận đăng xuất"
                     data-confirm-variant="danger">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="dropdown-item text-danger">
+                <button type="submit" class="dropdown-item py-2 text-danger">
                   <i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>Đăng xuất
                 </button>
               </form>
@@ -323,23 +374,158 @@
           </ul>
         </div>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <!-- Page Body -->
-    <main id="main-content" class="flex-grow-1 p-3 p-md-4" tabindex="-1">
-      <div class="no-print">{% block breadcrumb %}{% endblock %}</div>
+  <!-- Mobile Offcanvas Drawer (< 992px) -->
+  <div class="offcanvas offcanvas-start bm-mobile-offcanvas d-lg-none no-print" tabindex="-1" id="bmMobileNav" aria-label="Menu điều hướng di động">
+    <div class="offcanvas-header border-bottom border-white border-opacity-10">
+      <div class="d-flex align-items-center gap-2">
+        {{ render_brand_emblem(32) }}
+        <div>
+          <div class="fw-bold text-white lh-sm">BlueMoon</div>
+          <div class="bm-brand-sub">Quản lý Thu phí &amp; Cư dân</div>
+        </div>
+      </div>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Đóng menu"></button>
+    </div>
+    <div class="offcanvas-body p-2 px-3 d-flex flex-column gap-1">
+      <a class="bm-mobile-link {% if ep == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}">
+        <i class="bi bi-grid-1x2-fill"></i><span>Trang tổng quan</span>
+      </a>
+      {% if current_user.role == ROLE_BQT %}
+        <div class="bm-mobile-heading">Quản lý dân cư</div>
+        <a class="bm-mobile-link {% if ep == 'residents.households' %}active{% endif %}" href="{{ url_for('residents.households') }}"><i class="bi bi-house-door"></i><span>Hộ gia đình &amp; Căn hộ</span></a>
+        <a class="bm-mobile-link {% if ep == 'residents.members' %}active{% endif %}" href="{{ url_for('residents.members') }}"><i class="bi bi-people"></i><span>Nhân khẩu &amp; Biến động</span></a>
+        <a class="bm-mobile-link {% if ep == 'residents.temporary' %}active{% endif %}" href="{{ url_for('residents.temporary') }}"><i class="bi bi-person-vcard"></i><span>Tạm trú &amp; Tạm vắng</span></a>
+        <a class="bm-mobile-link {% if ep == 'residents.search' %}active{% endif %}" href="{{ url_for('residents.search') }}"><i class="bi bi-search"></i><span>Tra cứu &amp; Xuất DS</span></a>
+
+        <div class="bm-mobile-heading">Khoản thu &amp; Thông báo</div>
+        <a class="bm-mobile-link {% if ep == 'fees.categories' %}active{% endif %}" href="{{ url_for('fees.categories') }}"><i class="bi bi-tags"></i><span>Danh mục khoản thu</span></a>
+        <a class="bm-mobile-link {% if ep == 'fees.billing_periods' %}active{% endif %}" href="{{ url_for('fees.billing_periods') }}"><i class="bi bi-calendar2-check"></i><span>Lập kỳ phí bắt buộc</span></a>
+        <a class="bm-mobile-link {% if ep == 'fees.send_notifications' %}active{% endif %}" href="{{ url_for('fees.send_notifications') }}"><i class="bi bi-megaphone"></i><span>Gửi thông báo thu phí</span></a>
+
+        <div class="bm-mobile-heading">Thu phí &amp; Đối soát</div>
+        <a class="bm-mobile-link justify-content-between {% if ep == 'payments.reconcile_mandatory' %}active{% endif %}" href="{{ url_for('payments.reconcile_mandatory') }}">
+          <span class="d-flex align-items-center gap-2"><i class="bi bi-cash-coin"></i><span>Thu &amp; Đối soát phí</span></span>
+          {% if pending_mandatory_count > 0 %}<span class="bm-badge-indigo">{{ pending_mandatory_count }}</span>{% endif %}
+        </a>
+        <a class="bm-mobile-link justify-content-between {% if ep == 'payments.reconcile_voluntary' %}active{% endif %}" href="{{ url_for('payments.reconcile_voluntary') }}">
+          <span class="d-flex align-items-center gap-2"><i class="bi bi-heart"></i><span>Thu &amp; Đối soát quỹ</span></span>
+          {% if pending_voluntary_count > 0 %}<span class="bm-badge-indigo">{{ pending_voluntary_count }}</span>{% endif %}
+        </a>
+
+        <div class="bm-mobile-heading">Thống kê báo cáo</div>
+        <a class="bm-mobile-link {% if ep == 'reports.household_status' %}active{% endif %}" href="{{ url_for('reports.household_status') }}"><i class="bi bi-card-checklist"></i><span>Trạng thái đóng phí hộ</span></a>
+        <a class="bm-mobile-link {% if ep == 'reports.mandatory_stats' %}active{% endif %}" href="{{ url_for('reports.mandatory_stats') }}"><i class="bi bi-bar-chart-line"></i><span>Thống kê phí bắt buộc</span></a>
+        <a class="bm-mobile-link {% if ep == 'reports.voluntary_stats' %}active{% endif %}" href="{{ url_for('reports.voluntary_stats') }}"><i class="bi bi-pie-chart"></i><span>Thống kê đóng góp quỹ</span></a>
+      {% elif current_user.role == ROLE_RESIDENT %}
+        <div class="bm-mobile-heading">Cổng thông tin Cư dân</div>
+        <a class="bm-mobile-link {% if ep == 'residents.my_household' %}active{% endif %}" href="{{ url_for('residents.my_household') }}"><i class="bi bi-house-heart"></i><span>Thông tin hộ gia đình</span></a>
+        <a class="bm-mobile-link justify-content-between {% if ep in ('payments.notifications', 'payments.notification_detail') %}active{% endif %}" href="{{ url_for('payments.notifications') }}">
+          <span class="d-flex align-items-center gap-2"><i class="bi bi-bell"></i><span>Thông báo thu phí</span></span>
+          {% if unread_notif_count > 0 %}<span class="bm-badge-red">{{ unread_notif_count }}</span>{% endif %}
+        </a>
+        <a class="bm-mobile-link {% if ep == 'payments.obligations' %}active{% endif %}" href="{{ url_for('payments.obligations') }}"><i class="bi bi-receipt"></i><span>Khoản thu &amp; Công nợ</span></a>
+        <a class="bm-mobile-link {% if ep == 'payments.pay_mandatory' %}active{% endif %}" href="{{ url_for('payments.pay_mandatory') }}"><i class="bi bi-qr-code-scan"></i><span>Thanh toán phí bắt buộc</span></a>
+        <a class="bm-mobile-link {% if ep == 'payments.contribute_voluntary' %}active{% endif %}" href="{{ url_for('payments.contribute_voluntary') }}"><i class="bi bi-heart-fill"></i><span>Đóng góp tự nguyện</span></a>
+        <a class="bm-mobile-link {% if ep == 'payments.history' %}active{% endif %}" href="{{ url_for('payments.history') }}"><i class="bi bi-clock-history"></i><span>Lịch sử đóng tiền</span></a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Ambient Moonlight Edge Sparkles (subtle, outer edges only) -->
+  <span class="bm-app-sparkle bm-app-sparkle-1 no-print" aria-hidden="true">&#10022;</span>
+  <span class="bm-app-sparkle bm-app-sparkle-2 no-print" aria-hidden="true">&#10022;</span>
+  <span class="bm-app-sparkle bm-app-sparkle-3 no-print" aria-hidden="true">&#10022;</span>
+  <span class="bm-app-sparkle bm-app-sparkle-4 no-print" aria-hidden="true">&#10022;</span>
+
+  <!-- Full-Width Main Workspace -->
+  <main id="main-content" class="bm-app-main flex-grow-1 py-3 py-md-4 px-3 px-md-4" tabindex="-1">
+    <div class="bm-page-container">
+      {% set bc_html %}{% block breadcrumb %}{% endblock %}{% endset %}
+      {% if ep != 'dashboard' %}
+      <div class="bm-subbar no-print">
+        <div>
+          <h1 class="h4 bm-display-title mb-0"><span class="bm-moon-highlight">{% block page_title %}Trang tổng quan{% endblock %}</span></h1>
+        </div>
+        <div>{{ bc_html|safe }}</div>
+      </div>
+      {% else %}
+      <h1 class="visually-hidden">{% block dashboard_sr_title %}Trang tổng quan{% endblock %}</h1>
+      <div class="no-print">{{ bc_html|safe }}</div>
+      {% endif %}
+
       {% block content %}{% endblock %}
-    </main>
+    </div>
+  </main>
 
-    <footer class="px-4 py-2 text-muted small border-top bg-white d-flex flex-wrap justify-content-between gap-2 no-print">
-      <span>Chung cư BlueMoon — Ngã tư Văn Phú</span>
-      <span>Phiên bản 1.0</span>
-    </footer>
+  <footer class="bm-footer-panorama bm-footer-compact mt-4 no-print"
+          style="background-image: url('{{ url_for('static', filename='img/landing/footer-panorama.jpg') }}');">
+    <div class="bm-footer-scrim"></div>
+    <div class="container position-relative" style="max-width: 1040px; z-index: 2;">
+      <div class="bm-glass-dock">
+        <div class="row g-3 align-items-center">
+          <div class="col-md-6">
+            <div class="fw-bold mb-1" style="color: #FEF3C7; font-size: 0.9rem;">Ban Quản Lý Chung cư BlueMoon</div>
+            <div class="small" style="color: rgba(241, 245, 249, 0.9); line-height: 1.6;">
+              Ngã tư Văn Phú, Quận Hà Đông, TP. Hà Nội<br>
+              Văn phòng BQL: Tầng 1, Sảnh A Chung cư BlueMoon
+            </div>
+          </div>
+          <div class="col-md-6 bm-glass-divider ps-md-4">
+            <div class="fw-bold mb-1" style="color: #FEF3C7; font-size: 0.9rem;">Thông tin liên hệ</div>
+            <div class="small d-flex flex-column gap-1" style="color: rgba(241, 245, 249, 0.9);">
+              <div>Hotline 24/7: <strong class="text-white">024 3888 6868</strong> &middot; Email: <strong class="text-white">bqt@bluemoon-vanphu.vn</strong></div>
+              <div>Giờ làm việc: Thứ 2 – Thứ 7 (08:00 – 17:30)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-3 d-flex flex-wrap justify-content-between gap-2" style="font-size: 0.76rem; color: rgba(241, 245, 249, 0.85); text-shadow: 0 1px 3px rgba(8, 13, 30, 0.7);">
+        <span>&copy; 2026 Chung cư BlueMoon — Ngã tư Văn Phú</span>
+        <span>Hệ thống Quản lý Thu phí &amp; Cư dân</span>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<!-- Global Command Palette (Ctrl + K) -->
+<div class="bm-cmd-overlay no-print" id="bmCmdOverlay" role="dialog" aria-modal="true" aria-label="Tìm kiếm nhanh chức năng">
+  <div class="bm-cmd-dialog">
+    <div class="bm-cmd-input-wrap">
+      <i class="bi bi-search text-muted" aria-hidden="true"></i>
+      <input type="text" class="bm-cmd-input" id="bmCmdInput" placeholder="Gõ tên chức năng, báo cáo hoặc mã căn hộ..." autocomplete="off">
+      <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="bmCmdCloseBtn">Esc</button>
+    </div>
+    <div class="bm-cmd-list" id="bmCmdList"></div>
   </div>
 </div>
 
 {% else %}
 <!-- Khung độc lập cho màn hình Khách (Đăng nhập / Đăng ký) -->
+<header class="bm-cosmic-header no-print">
+  <div class="bm-cosmic-bg" aria-hidden="true">
+    <div class="bm-cosmic-stars"></div>
+    <span class="bm-comet bm-comet-1"></span>
+    <span class="bm-comet bm-comet-2"></span>
+  </div>
+  <div class="bm-header-inner">
+    <a href="{{ url_for('index') }}" class="bm-brand-link">
+      {{ render_brand_emblem(34) }}
+      <div>
+        <div class="bm-brand-wordmark">BlueMoon</div>
+        <div class="bm-brand-sub">Chung cư Văn Phú</div>
+      </div>
+    </a>
+    <a href="{{ url_for('index') }}" class="bm-header-btn">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      <span>Về trang giới thiệu</span>
+    </a>
+  </div>
+</header>
+
 <main id="main-content" class="bm-auth-wrapper min-vh-100 d-flex flex-column justify-content-center py-4 px-3" tabindex="-1">
   <div class="container" style="max-width: {% block auth_container_width %}460px{% endblock %};">
     {% block auth_content %}{% endblock %}

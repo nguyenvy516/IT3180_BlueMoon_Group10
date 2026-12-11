@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Chung cư BlueMoon — Không gian sống văn minh bên dòng sông ánh trăng</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Quicksand:wght@700;800&display=swap" rel="stylesheet">
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body class="bg-white">
+
+{% macro brand_emblem(size=36) %}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="bmLandBg" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#4F5DE8"/>
+    </linearGradient>
+    <linearGradient id="bmLandMoon" x1="8" y1="6" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="100%" stop-color="#C7D2FE"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#bmLandBg)"/>
+  <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="10.25" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
+  <path d="M18.5 9.2C13.6 9.9 10 14.1 10 19.2C10 24.8 14.5 29.3 20.1 29.3C23.5 29.3 26.5 27.6 28.4 25C26.9 25.5 25.3 25.7 23.6 25.4C18.8 24.5 15.6 19.9 16.5 15.1C16.9 12.9 17.6 10.9 18.5 9.2Z" fill="url(#bmLandMoon)"/>
+  <rect x="21" y="16" width="9" height="16" rx="2.2" fill="#F8FAFC"/>
+  <rect x="23" y="18.5" width="2" height="2" rx="0.5" fill="#F59E0B"/>
+  <rect x="26" y="18.5" width="2" height="2" rx="0.5" fill="#4F5DE8"/>
+  <rect x="23" y="22" width="2" height="2" rx="0.5" fill="#F59E0B"/>
+  <rect x="26" y="22" width="2" height="2" rx="0.5" fill="#F59E0B"/>
+  <rect x="23" y="25.5" width="2" height="2" rx="0.5" fill="#4F5DE8"/>
+  <rect x="26" y="25.5" width="2" height="2" rx="0.5" fill="#F59E0B"/>
+  <path d="M29 9.5L29.8 11.7L32 12.5L29.8 13.3L29 15.5L28.2 13.3L26 12.5L28.2 11.7L29 9.5Z" fill="#FEF08A"/>
+</svg>
+{% endmacro %}
+
+<!-- Flash Toast Container -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+<div class="bm-toast-container no-print" id="bmToastContainer" aria-live="polite" aria-atomic="true">
+  {% if messages %}
+    {% for category, message in messages %}
+      {% set cat = category if category in ['success', 'info', 'warning', 'danger'] else 'info' %}
+      {% set auto_hide = 'true' if cat in ['success', 'info'] else 'false' %}
+      <div class="bm-toast bm-toast-{{ cat }}" role="{{ 'alert' if cat in ['warning', 'danger'] else 'status' }}" data-auto-hide="{{ auto_hide }}">
+        <div class="bm-toast-body">
+          <i class="bi bm-toast-icon {% if cat == 'success' %}bi-check-circle-fill{% elif cat == 'danger' %}bi-exclamation-triangle-fill{% elif cat == 'warning' %}bi-exclamation-circle-fill{% else %}bi-info-circle-fill{% endif %}" aria-hidden="true"></i>
+          <div class="bm-toast-message">{{ message }}</div>
+          <button type="button" class="btn-close btn-sm bm-toast-close" aria-label="Đóng thông báo"></button>
+        </div>
+        {% if auto_hide == 'true' %}
+        <div class="bm-toast-progress" aria-hidden="true"></div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>
+{% endwith %}
+
+<!-- Cosmic Starry Landing Header -->
+<header class="bm-cosmic-header">
+  <div class="bm-cosmic-bg" aria-hidden="true">
+    <div class="bm-cosmic-stars"></div>
+    <span class="bm-comet bm-comet-1"></span>
+    <span class="bm-comet bm-comet-2"></span>
+    <span class="bm-comet bm-comet-3"></span>
+  </div>
+
+  <div class="bm-header-inner">
+    <a href="#top" class="bm-brand-link">
+      {{ brand_emblem(36) }}
+      <div>
+        <div class="bm-brand-wordmark text-uppercase" style="font-size: 0.95rem; letter-spacing: 0.02em;">CHUNG CƯ BLUEMOON</div>
+        <div class="bm-brand-sub">Cổng Thông tin &amp; Quản trị Tòa nhà</div>
+      </div>
+    </a>
+
+    <nav class="d-none d-md-flex align-items-center gap-2" aria-label="Điều hướng trang giới thiệu">
+      <a href="#top" class="bm-topnav-link">Trang chủ</a>
+      <a href="#campaigns" class="bm-topnav-link">Không gian &amp; Chiến dịch</a>
+      <a href="#contact-bql" class="bm-topnav-link">Liên hệ BQL</a>
+    </nav>
+
+    <div class="d-flex align-items-center gap-2">
+      {% if current_user %}
+      <a href="{{ url_for('dashboard') }}" class="bm-landing-login-btn text-decoration-none">
+        Vào bảng điều hành
+      </a>
+      {% else %}
+      <button type="button"
+              class="bm-landing-login-btn"
+              data-bs-toggle="modal"
+              data-bs-target="#bmLoginModal">
+        Đăng nhập
+      </button>
+      {% endif %}
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- Hero Slide Banner (Exact Workbench Match) -->
+  <section class="bm-landing-hero" aria-label="Giới thiệu tổng quan Chung cư BlueMoon">
+    <div class="bm-hero-slide is-active" data-slide="0">
+      <img src="{{ url_for('static', filename='img/landing/hero-1-exterior.jpg') }}" alt="Toàn cảnh Chung cư BlueMoon bên bờ sông dưới ánh trăng">
+      <div class="bm-hero-scrim"></div>
+      <div class="bm-hero-content">
+        <span class="bm-hero-pill">Slide 1 / 3 &middot; Toàn cảnh Tòa nhà</span>
+        <h1 class="bm-hero-title">Chung cư BlueMoon — Ngã tư Văn Phú</h1>
+        <p class="bm-hero-desc">
+          Tổ hợp căn hộ hiện đại 30 tầng với hệ thống vận hành số hóa minh bạch, kết nối trực tiếp giữa Ban Quản Trị và từng hộ gia đình.
+        </p>
+      </div>
+    </div>
+
+    <div class="bm-hero-slide" data-slide="1">
+      <img src="{{ url_for('static', filename='img/landing/hero-2-courtyard.jpg') }}" alt="Công viên nội khu và khu vui chơi ven sông BlueMoon">
+      <div class="bm-hero-scrim"></div>
+      <div class="bm-hero-content">
+        <span class="bm-hero-pill">Slide 2 / 3 &middot; Công viên Ven sông</span>
+        <h2 class="bm-hero-title">Không gian nội khu xanh mát dưới chân tòa nhà</h2>
+        <p class="bm-hero-desc">
+          Đường dạo lát đá ven sông, sân chơi gỗ an toàn cho trẻ nhỏ và khuôn viên thư giãn yên bình cho mọi thế hệ cư dân BlueMoon.
+        </p>
+      </div>
+    </div>
+
+    <div class="bm-hero-slide" data-slide="2">
+      <img src="{{ url_for('static', filename='img/landing/hero-3-starlit.jpg') }}" alt="Vườn trên mái Sky Terrace tầng 30 BlueMoon">
+      <div class="bm-hero-scrim"></div>
+      <div class="bm-hero-content">
+        <span class="bm-hero-pill">Slide 3 / 3 &middot; Vườn trên mái Sky Terrace</span>
+        <h2 class="bm-hero-title">Sky Terrace tầng 30 ngắm trăng &amp; phố sông</h2>
+        <p class="bm-hero-desc">
+          Không gian sinh hoạt cộng đồng trên tầng cao nhất với giàn gỗ ấm cúng, nơi các gia đình gặp gỡ và tận hưởng bầu trời đêm trong lành.
+        </p>
+      </div>
+    </div>
+
+    <div class="bm-hero-nav">
+      <div class="bm-hero-nav-inner">
+        <div class="bm-hero-dots" role="tablist" aria-label="Chọn ảnh giới thiệu">
+          <button type="button" class="bm-hero-dot is-active" data-dot="0" aria-label="Slide 1"></button>
+          <button type="button" class="bm-hero-dot" data-dot="1" aria-label="Slide 2"></button>
+          <button type="button" class="bm-hero-dot" data-dot="2" aria-label="Slide 3"></button>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="bm-hero-arrow" id="bmHeroPrev" aria-label="Ảnh trước">
+            <i class="bi bi-chevron-left"></i>
+          </button>
+          <button type="button" class="bm-hero-arrow" id="bmHeroNext" aria-label="Ảnh tiếp theo">
+            <i class="bi bi-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Campaigns & Community Storytelling Section -->
+  <section id="campaigns" class="bm-campaign-section">
+    <!-- Subtle outer edge sparkles (ambient moonlight decor) -->
+    <span class="bm-bg-sparkle bm-bg-sparkle-1" aria-hidden="true">&#10022;</span>
+    <span class="bm-bg-sparkle bm-bg-sparkle-2" aria-hidden="true">&#10022;</span>
+    <span class="bm-bg-sparkle bm-bg-sparkle-3" aria-hidden="true">&#10022;</span>
+    <span class="bm-bg-sparkle bm-bg-sparkle-4" aria-hidden="true">&#10022;</span>
+    <span class="bm-bg-sparkle bm-bg-sparkle-5" aria-hidden="true">&#10022;</span>
+    <span class="bm-bg-sparkle bm-bg-sparkle-6" aria-hidden="true">&#10022;</span>
+
+    <div class="container position-relative" style="max-width: 1160px; z-index: 2;">
+      <div class="text-center mb-5">
+        <span class="bm-eyebrow-pill mb-3">Giới thiệu &amp; Chiến dịch cộng đồng</span>
+        <h2 class="bm-display-title display-6 mb-2">
+          Cuộc sống tại <span class="bm-moon-highlight">Chung cư BlueMoon</span>
+        </h2>
+        <p class="text-muted mx-auto mb-0" style="max-width: 620px;">
+          Mỗi tiện ích và hoạt động tại chung cư đều hướng tới sự tiện nghi, gắn kết cư dân và minh bạch tuyệt đối trong công tác quản lý vận hành.
+        </p>
+      </div>
+
+      <!-- Campaign 1 -->
+      <div class="row g-4 g-lg-5 align-items-center mb-5 pb-lg-3">
+        <div class="col-lg-6">
+          <div class="bm-story-frame">
+            <img src="{{ url_for('static', filename='img/landing/campaign-1-living.jpg') }}" alt="Không gian phòng khách và ban công nhìn ra sông tại BlueMoon">
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <span class="bm-eyebrow-pill mb-3">01 &bull; Không gian sống</span>
+          <h3 class="bm-display-title h2 mb-3">
+            Quy mô 30 tầng hiện đại tại <span class="bm-moon-highlight">trung tâm Văn Phú</span>
+          </h3>
+          <p class="text-secondary lh-lg mb-0">
+            Gồm các căn hộ tiêu chuẩn từ tầng 6 đến tầng 29 và khu Penthouse tầng 30, tối ưu ánh sáng tự nhiên, tầm nhìn hướng sông và hạ tầng kỹ thuật chuẩn mực.
+          </p>
+        </div>
+      </div>
+
+      <!-- Campaign 2 -->
+      <div class="row g-4 g-lg-5 align-items-center flex-lg-row-reverse">
+        <div class="col-lg-6">
+          <div class="bm-story-frame">
+            <img src="{{ url_for('static', filename='img/landing/campaign-2-community.jpg') }}" alt="Buổi sinh hoạt cộng đồng và Quỹ Cư Dân BlueMoon">
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <span class="bm-eyebrow-pill mb-3">02 &bull; Cộng đồng &amp; Quỹ cư dân</span>
+          <h3 class="bm-display-title h2 mb-3">
+            Gắn kết hàng xóm qua các chiến dịch <span class="bm-moon-highlight">thiện nguyện minh bạch</span>
+          </h3>
+          <p class="text-secondary lh-lg mb-0">
+            Từ Quỹ Khuyến học, Quỹ Vì người nghèo đến các buổi giao lưu cuối tuần tại sân vườn nội khu, mọi khoản đóng góp tự nguyện của cư dân đều được ghi nhận, đối soát công khai và tổng hợp báo cáo rõ ràng theo từng chiến dịch.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Panoramic Footer with Sleek Bottom Liquid Glass Dock -->
+<footer id="contact-bql"
+        class="bm-footer-panorama"
+        style="background-image: url('{{ url_for('static', filename='img/landing/footer-panorama.jpg') }}');">
+  <div class="bm-footer-scrim"></div>
+  <div class="container position-relative" style="max-width: 1040px; z-index: 2;">
+    <div class="bm-glass-dock">
+      <div class="row g-3 align-items-center">
+        <div class="col-md-6">
+          <div class="fw-bold mb-1" style="color: #FEF3C7; font-size: 0.9rem;">Ban Quản Lý Chung cư BlueMoon</div>
+          <div class="small" style="color: rgba(241, 245, 249, 0.9); line-height: 1.6;">
+            Ngã tư Văn Phú, Quận Hà Đông, TP. Hà Nội<br>
+            Văn phòng BQL: Tầng 1, Sảnh A Chung cư BlueMoon
+          </div>
+        </div>
+        <div class="col-md-6 bm-glass-divider ps-md-4">
+          <div class="fw-bold mb-1" style="color: #FEF3C7; font-size: 0.9rem;">Thông tin liên hệ</div>
+          <div class="small d-flex flex-column gap-1" style="color: rgba(241, 245, 249, 0.9);">
+            <div>Hotline 24/7: <strong class="text-white">024 3888 6868</strong> &middot; Email: <strong class="text-white">bqt@bluemoon-vanphu.vn</strong></div>
+            <div>Giờ làm việc: Thứ 2 – Thứ 7 (08:00 – 17:30)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-3 d-flex flex-wrap justify-content-between gap-2" style="font-size: 0.76rem; color: rgba(241, 245, 249, 0.85); text-shadow: 0 1px 3px rgba(8, 13, 30, 0.7);">
+      <span>&copy; 2026 Chung cư BlueMoon — Ngã tư Văn Phú</span>
+      <span>Hệ thống Quản lý Thu phí &amp; Cư dân</span>
+    </div>
+  </div>
+</footer>
+
+{% if not current_user %}
+<!-- Popup Login Modal floating over Landing Page (Single Smart Submit Button + Bright Inputs) -->
+<div class="modal fade" id="bmLoginModal" tabindex="-1" aria-labelledby="bmLoginModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" style="max-width: 430px;">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
+      <div class="modal-header border-0 pb-0 pt-4 px-4">
+        <div class="d-flex align-items-center gap-3">
+          {{ brand_emblem(44) }}
+          <div>
+            <div class="small fw-bold text-uppercase" style="color: #1F3478; letter-spacing: 0.05em; font-size: 0.7rem;">
+              BlueMoon <span class="text-muted fw-normal text-none">&middot; Văn Phú</span>
+            </div>
+            <h2 class="modal-title h5 fw-bold text-dark mb-0" id="bmLoginModalTitle">Đăng nhập hệ thống</h2>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng hộp thoại đăng nhập"></button>
+      </div>
+      <div class="modal-body p-4 pt-3">
+        <!-- 2-Tab Switcher matching Workbench -->
+        <div class="bm-modal-tabs" role="tablist">
+          <button type="button" class="bm-modal-tab is-active" id="bmTabLogin">Đăng nhập</button>
+          <button type="button" class="bm-modal-tab" id="bmTabRegister">Đăng ký cư dân</button>
+        </div>
+
+        <div id="bmPaneLogin">
+          <form method="post" action="{{ url_for('auth.login') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="mb-3">
+              <label for="landing-username" class="form-label fw-semibold text-dark small mb-1">Tên đăng nhập</label>
+              <input type="text"
+                     id="landing-username"
+                     name="username"
+                     class="form-control bm-bright-input rounded-3 py-2"
+                     placeholder="bqt_admin hoặc cudan_12a05"
+                     autocomplete="username"
+                     required>
+              <div class="form-text small text-muted">Thử <code>bqt_admin</code> (Ban quản trị) hoặc <code>cudan_12a05</code> (Cư dân) &bull; MK: <code>BlueMoon@2026</code></div>
+            </div>
+
+            <div class="mb-3">
+              <label for="landing-password" class="form-label fw-semibold text-dark small mb-1">Mật khẩu</label>
+              <input type="password"
+                     id="landing-password"
+                     name="password"
+                     class="form-control bm-bright-input rounded-3 py-2"
+                     placeholder="Nhập mật khẩu"
+                     autocomplete="current-password"
+                     required>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold rounded-pill">
+              Đăng nhập
+            </button>
+          </form>
+        </div>
+
+        <div id="bmPaneRegister" class="d-none">
+          <form method="post" action="{{ url_for('auth.register') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label fw-semibold text-dark small mb-1">Số căn hộ</label>
+                <input type="text" name="apartment_number" class="form-control form-control-sm bm-bright-input" placeholder="VD: 0602" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label fw-semibold text-dark small mb-1">Số CCCD (12 số)</label>
+                <input type="text" name="cccd" class="form-control form-control-sm bm-bright-input" placeholder="001088004411" required>
+              </div>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label fw-semibold text-dark small mb-1">Số điện thoại</label>
+                <input type="text" name="phone" class="form-control form-control-sm bm-bright-input" placeholder="09xxxxxxxx" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label fw-semibold text-dark small mb-1">Email</label>
+                <input type="email" name="email" class="form-control form-control-sm bm-bright-input" placeholder="ten@gmail.com" required>
+              </div>
+            </div>
+            <div class="mb-2">
+              <label class="form-label fw-semibold text-dark small mb-1">Tên đăng nhập mong muốn</label>
+              <input type="text" name="username" class="form-control form-control-sm bm-bright-input" placeholder="cudan_0602" required>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-6">
+                <label class="form-label fw-semibold text-dark small mb-1">Mật khẩu</label>
+                <input type="password" name="password" class="form-control form-control-sm bm-bright-input" placeholder="Tối thiểu 8 ký tự" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label fw-semibold text-dark small mb-1">Xác nhận mật khẩu</label>
+                <input type="password" name="confirm_password" class="form-control form-control-sm bm-bright-input" placeholder="Nhập lại mật khẩu" required>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold rounded-pill">
+              Đối chiếu hồ sơ &amp; Kích hoạt ngay
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script>
+(function () {
+  const slides = Array.from(document.querySelectorAll(".bm-hero-slide"));
+  const dots = Array.from(document.querySelectorAll(".bm-hero-dot"));
+  if (!slides.length) return;
+  let current = 0;
+  let timer = null;
+
+  function showSlide(idx) {
+    current = (idx + slides.length) % slides.length;
+    slides.forEach((el, i) => el.classList.toggle("is-active", i === current));
+    dots.forEach((el, i) => el.classList.toggle("is-active", i === current));
+  }
+
+  function resetTimer() {
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => showSlide(current + 1), 6500);
+  }
+
+  const prevBtn = document.getElementById("bmHeroPrev");
+  const nextBtn = document.getElementById("bmHeroNext");
+  if (prevBtn) prevBtn.addEventListener("click", () => { showSlide(current - 1); resetTimer(); });
+  if (nextBtn) nextBtn.addEventListener("click", () => { showSlide(current + 1); resetTimer(); });
+  dots.forEach((d, i) => d.addEventListener("click", () => { showSlide(i); resetTimer(); }));
+
+  resetTimer();
+
+  const tabLogin = document.getElementById("bmTabLogin");
+  const tabReg = document.getElementById("bmTabRegister");
+  const paneLogin = document.getElementById("bmPaneLogin");
+  const paneReg = document.getElementById("bmPaneRegister");
+  const modalTitle = document.getElementById("bmLoginModalTitle");
+  if (tabLogin && tabReg && paneLogin && paneReg) {
+    tabLogin.addEventListener("click", () => {
+      tabLogin.classList.add("is-active");
+      tabReg.classList.remove("is-active");
+      paneLogin.classList.remove("d-none");
+      paneReg.classList.add("d-none");
+      if (modalTitle) modalTitle.textContent = "Đăng nhập hệ thống";
+    });
+    tabReg.addEventListener("click", () => {
+      tabReg.classList.add("is-active");
+      tabLogin.classList.remove("is-active");
+      paneReg.classList.remove("d-none");
+      paneLogin.classList.add("d-none");
+      if (modalTitle) modalTitle.textContent = "Đăng ký tài khoản Cư dân";
+    });
+  }
+})();
+</script>
+</body>
+</html>

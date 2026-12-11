@@ -1,7 +1,8 @@
 /**
  * BlueMoon v1.0 — Tiện ích JavaScript thuần (Vanilla JS) chuẩn UI/UX dùng chung.
  * Gồm: Toast Notification, Modal xác nhận dùng chung (data-confirm-*),
- * chống bấm đúp submit form (spinner), cảnh báo rời trang (.track-dirty) & CSRF helper.
+ * chống bấm đúp submit form (spinner), cảnh báo rời trang (.track-dirty),
+ * Topbar dropdown click fallback, Command Palette (Ctrl+K) & CSRF helper.
  */
 (function () {
   "use strict";
@@ -37,8 +38,7 @@
   }
 
   // --------------------------------------------------------------------------
-  // 1. Toast Notification (success/info tự ẩn 4s có tạm dừng khi hover;
-  //    warning/danger giữ lại tới khi người dùng bấm đóng)
+  // 1. Toast Notification
   // --------------------------------------------------------------------------
   function setupToastLifecycle(toastEl) {
     const closeBtn = toastEl.querySelector(".bm-toast-close");
@@ -192,7 +192,6 @@
       pendingAction = null;
     });
 
-    // Hỗ trợ form[data-confirm-message]
     document.addEventListener("submit", function (e) {
       const form = e.target;
       if (!(form instanceof HTMLFormElement)) return;
@@ -232,7 +231,6 @@
       }
     });
 
-    // Hỗ trợ nút/link ngoài form có data-confirm-message
     document.addEventListener("click", function (e) {
       const trigger = e.target.closest("[data-confirm-message]");
       if (!trigger || trigger instanceof HTMLFormElement) return;
@@ -283,10 +281,157 @@
     });
   }
 
+  // --------------------------------------------------------------------------
+  // 5. Topbar Hover Dropdown Click/Touch Fallback
+  // --------------------------------------------------------------------------
+  function initTopbarDropdowns() {
+    const wraps = Array.from(document.querySelectorAll(".bm-dd-wrap"));
+    if (!wraps.length) return;
+
+    wraps.forEach(function (wrap) {
+      const trigger = wrap.querySelector(".bm-dd-trigger");
+      if (!trigger) return;
+      trigger.addEventListener("click", function (e) {
+        e.stopPropagation();
+        const isOpen = wrap.classList.contains("is-open");
+        wraps.forEach(function (w) {
+          w.classList.remove("is-open");
+          const t = w.querySelector(".bm-dd-trigger");
+          if (t) t.setAttribute("aria-expanded", "false");
+        });
+        if (!isOpen) {
+          wrap.classList.add("is-open");
+          trigger.setAttribute("aria-expanded", "true");
+        }
+      });
+    });
+
+    document.addEventListener("click", function () {
+      wraps.forEach(function (w) {
+        w.classList.remove("is-open");
+        const t = w.querySelector(".bm-dd-trigger");
+        if (t) t.setAttribute("aria-expanded", "false");
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 6. Global Command Palette (Ctrl + K)
+  // --------------------------------------------------------------------------
+  function normalizeVi(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D")
+      .toLowerCase();
+  }
+
+  function initCommandPalette() {
+    const overlay = document.getElementById("bmCmdOverlay");
+    const input = document.getElementById("bmCmdInput");
+    const listEl = document.getElementById("bmCmdList");
+    const openBtn = document.getElementById("bmCmdOpenBtn");
+    const closeBtn = document.getElementById("bmCmdCloseBtn");
+    if (!overlay || !input || !listEl) return;
+
+    const items = [];
+    document.querySelectorAll("[data-cmd-item]").forEach(function (el) {
+      const titleEl = el.querySelector(".bm-dd-title") || el;
+      const title = (titleEl.textContent || "").trim();
+      const group = el.getAttribute("data-cmd-group") || "Điều hướng";
+      const href = el.getAttribute("href");
+      if (title && href) {
+        items.push({ title: title, group: group, href: href, norm: normalizeVi(title + " " + group) });
+      }
+    });
+
+    // Also index apartments if on BQT Dashboard
+    const dioramaDataEl = document.getElementById("bmDioramaData");
+    if (dioramaDataEl) {
+      try {
+        const floors = JSON.parse(dioramaDataEl.textContent || "{}");
+        Object.keys(floors).forEach(function (fk) {
+          (floors[fk] || []).forEach(function (apt) {
+            const label = "Căn " + apt.code + (apt.owner ? " — " + apt.owner : " (Trống)");
+            items.push({
+              title: label,
+              group: "Căn hộ Tầng " + apt.floor,
+              href: apt.household_url || "/residents/households",
+              norm: normalizeVi(label + " tang " + apt.floor),
+            });
+          });
+        });
+      } catch (e) {
+        // ignore JSON parse errors
+      }
+    }
+
+    function renderList(query) {
+      const q = normalizeVi(query).trim();
+      const filtered = q ? items.filter(function (it) { return it.norm.includes(q); }) : items.slice(0, 12);
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="text-center text-muted small py-4">Không tìm thấy kết quả phù hợp.</div>';
+        return;
+      }
+      listEl.innerHTML = filtered.slice(0, 14).map(function (it, idx) {
+        return (
+          '<a class="bm-cmd-item' + (idx === 0 ? " is-selected" : "") + '" href="' + it.href + '">' +
+            '<span class="fw-medium">' + it.title + "</span>" +
+            '<span class="small text-muted">' + it.group + "</span>" +
+          "</a>"
+        );
+      }).join("");
+    }
+
+    function openCmd() {
+      overlay.classList.add("is-open");
+      input.value = "";
+      renderList("");
+      setTimeout(function () { input.focus(); }, 20);
+    }
+
+    function closeCmd() {
+      overlay.classList.remove("is-open");
+    }
+
+    if (openBtn) openBtn.addEventListener("click", openCmd);
+    if (closeBtn) closeBtn.addEventListener("click", closeCmd);
+    overlay.addEventListener("click", function (e) {
+      if (e.target === overlay) closeCmd();
+    });
+
+    input.addEventListener("input", function () {
+      renderList(input.value);
+    });
+
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        const first = listEl.querySelector(".bm-cmd-item");
+        if (first) {
+          e.preventDefault();
+          window.location.href = first.getAttribute("href");
+        }
+      }
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (overlay.classList.contains("is-open")) closeCmd();
+        else openCmd();
+      } else if (e.key === "Escape" && overlay.classList.contains("is-open")) {
+        closeCmd();
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initToasts();
     initConfirmModal();
     initDirtyForms();
+    initTopbarDropdowns();
+    initCommandPalette();
   });
 
   window.BlueMoon = {

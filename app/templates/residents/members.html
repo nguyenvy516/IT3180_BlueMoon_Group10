@@ -16,39 +16,47 @@
 
 {% block content %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-  <div>
-    <h2 class="h5 fw-bold mb-1">Quản lý Nhân khẩu trong hộ</h2>
-    <p class="text-muted small mb-0">Tiếp nhận nhân khẩu mới, cập nhật định danh và lưu vết lịch sử biến động cư trú</p>
+  <div class="text-muted small">
+    Hiển thị <strong class="text-dark bm-tabular">{{ residents|length }}</strong> nhân khẩu
   </div>
   <div class="d-flex flex-wrap gap-2">
-    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalMemberHistory">
-      <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Lịch sử biến động nhân khẩu
+    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalMemberHistory">
+      <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Lịch sử biến động
     </button>
-    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalAddMember">
+    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAddMember">
       <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Thêm nhân khẩu
     </button>
   </div>
 </div>
 
-{% call render_table_toolbar(
-  url_for('residents.members'),
-  search_value=q,
-  search_placeholder="Tìm họ tên, CCCD, căn hộ...",
-  reset_url=url_for('residents.members'),
-  has_filters=(selected_hh_id is not none)
-) %}
-  <div class="col-12 col-sm-6 col-md-4">
-    <label for="filter-hh" class="form-label small fw-medium mb-1">Lọc theo hộ gia đình</label>
-    <select id="filter-hh" name="household_id" class="form-select form-select-sm">
-      <option value="">Tất cả hộ gia đình</option>
-      {% for hh in active_households %}
-      <option value="{{ hh.id }}" {% if selected_hh_id == hh.id %}selected{% endif %}>
-        Căn {{ hh.apartment.apartment_number }} – {{ hh.household_code }}
-      </option>
-      {% endfor %}
-    </select>
+<form method="get" action="{{ url_for('residents.members') }}" class="card bm-card mb-3" data-no-loading>
+  <div class="card-body py-2 px-3">
+    <div class="row g-2 align-items-center">
+      <div class="col-12 col-md-5">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search" aria-hidden="true"></i></span>
+          <input type="search" name="q" value="{{ q or '' }}" class="form-control border-start-0 bm-bright-input" placeholder="Tìm họ tên, CCCD, căn hộ...">
+        </div>
+      </div>
+      <div class="col-12 col-sm-7 col-md-4">
+        <select id="filter-hh" name="household_id" class="form-select form-select-sm bm-bright-input" aria-label="Lọc theo hộ gia đình">
+          <option value="">Tất cả hộ gia đình</option>
+          {% for hh in active_households %}
+          <option value="{{ hh.id }}" {% if selected_hh_id == hh.id %}selected{% endif %}>
+            Căn {{ hh.apartment.apartment_number }} – {{ hh.household_code }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-sm-5 col-md-3 d-flex justify-content-md-end gap-2">
+        <button type="submit" class="btn btn-primary btn-sm px-3">Lọc</button>
+        {% if q or selected_hh_id %}
+        <a href="{{ url_for('residents.members') }}" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+        {% endif %}
+      </div>
+    </div>
   </div>
-{% endcall %}
+</form>
 
 <div class="card bm-card">
   <div class="card-body p-0">
@@ -57,12 +65,11 @@
       <table class="table table-hover align-middle mb-0 small">
         <thead>
           <tr>
-            <th class="center-col ps-3">STT</th>
-            <th class="text-col">Căn hộ – Mã hộ</th>
-            <th class="text-col">Họ và tên</th>
-            <th class="center-col">Ngày sinh &amp; Giới tính</th>
+            <th class="text-col ps-3">Họ và tên</th>
+            <th class="text-col">Căn hộ &amp; Mã hộ</th>
+            <th class="center-col">Ngày sinh</th>
+            <th class="center-col">Giới tính</th>
             <th class="text-col">Số CCCD / Định danh</th>
-            <th class="text-col">Quan hệ với chủ hộ</th>
             <th class="text-col">Trạng thái cư trú</th>
             <th class="center-col pe-3">Thao tác</th>
           </tr>
@@ -71,22 +78,41 @@
           {% for r in residents %}
           {% set is_active_res = r.residence_status in ('PERMANENT', 'TEMPORARY_RESIDENCE', 'TEMPORARY_ABSENCE') %}
           <tr class="{% if not is_active_res %}opacity-75{% endif %}">
-            <td class="center-col ps-3">{{ loop.index }}</td>
-            <td class="text-col fw-semibold">{{ r.household.apartment.apartment_number }} – {{ r.household.household_code }}</td>
-            <td class="text-col fw-semibold">{{ r.full_name }}</td>
-            <td class="center-col">
-              {{ r.date_of_birth|date_vn if r.date_of_birth else '—' }}
-              {% if r.gender %}– {{ r.gender|status_label }}{% endif %}
+            <td class="text-col ps-3">
+              <div class="fw-semibold text-dark">{{ r.full_name }}</div>
+              <div class="text-muted" style="font-size: 0.74rem;">{{ r.relationship_to_head }}</div>
             </td>
-            <td class="text-col">{{ r.cccd or 'Chưa cấp' }}</td>
-            <td class="text-col">{{ r.relationship_to_head }}</td>
+            <td class="text-col">
+              <div class="fw-semibold text-dark">{{ r.household.apartment.apartment_number }}</div>
+              <div class="text-muted" style="font-size: 0.74rem;">{{ r.household.household_code }}</div>
+            </td>
+            <td class="center-col text-muted">
+              {{ r.date_of_birth|date_vn if r.date_of_birth else '—' }}
+            </td>
+            <td class="center-col text-muted">
+              {{ r.gender|status_label if r.gender else '—' }}
+            </td>
+            <td class="text-col bm-tabular">{{ r.cccd or 'Chưa cấp' }}</td>
             <td class="text-col">{{ render_status_badge(r.residence_status) }}</td>
             <td class="center-col pe-3 text-nowrap">
               {% if is_active_res %}
-              <button type="button" class="btn btn-outline-secondary btn-sm"
-                      data-bs-toggle="modal" data-bs-target="#modalEditRes{{ r.id }}">Sửa</button>
-              <button type="button" class="btn btn-outline-danger btn-sm"
-                      data-bs-toggle="modal" data-bs-target="#modalChgRes{{ r.id }}">Biến động</button>
+              <div class="d-inline-flex align-items-center gap-1">
+                <button type="button" class="bm-row-action-btn" data-bs-toggle="modal" data-bs-target="#modalEditRes{{ r.id }}">
+                  Sửa
+                </button>
+                <div class="dropdown">
+                  <button type="button" class="bm-row-more-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Thao tác biến động cho {{ r.full_name }}">
+                    <i class="bi bi-three-dots-vertical"></i>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end shadow-sm border" style="border-radius: 10px; font-size: 0.82rem;">
+                    <li>
+                      <button type="button" class="dropdown-item py-2 text-danger" data-bs-toggle="modal" data-bs-target="#modalChgRes{{ r.id }}">
+                        <i class="bi bi-arrow-left-right me-2"></i>Ghi nhận biến động
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+              </div>
               {% else %}
               <span class="text-muted fst-italic">Đã lưu vết</span>
               {% endif %}
