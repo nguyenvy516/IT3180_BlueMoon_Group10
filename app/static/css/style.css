@@ -1685,22 +1685,105 @@ textarea:focus-visible,
   border-color: var(--bm-primary);
 }
 
+.bm-diorama-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.bm-diorama-search-wrap .bi-search {
+  position: absolute;
+  left: 0.65rem;
+  font-size: 0.78rem;
+  color: #9CA3AF;
+  pointer-events: none;
+}
+
+.bm-diorama-search {
+  width: 175px;
+  padding: 0.34rem 0.75rem 0.34rem 1.85rem;
+  border-radius: 999px;
+  border: 1px solid #E5E7EB;
+  background: #F9FAFB;
+  color: var(--bm-ink);
+  font-size: 0.78rem;
+  outline: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bm-diorama-search:focus {
+  border-color: var(--bm-primary);
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(79, 93, 232, 0.14);
+}
+
+.bm-diorama-search.is-not-found {
+  border-color: #E11D48;
+  background: #FFF1F2;
+}
+
 .bm-diorama-legend {
   position: absolute;
-  bottom: 14px;
+  top: 14px;
   left: 80px;
   z-index: 6;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.38rem 0.78rem;
+  padding: 0.36rem 0.76rem;
   border-radius: 999px;
   background: rgba(11, 19, 43, 0.76);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(199, 210, 254, 0.2);
   color: rgba(241, 245, 249, 0.9);
   font-size: 0.72rem;
+}
+
+.bm-cam-presets {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.28rem 0.36rem;
+  border-radius: 999px;
+  background: rgba(11, 19, 43, 0.8);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(199, 210, 254, 0.24);
+  max-width: calc(100% - 100px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bm-cam-presets::-webkit-scrollbar {
+  display: none;
+}
+
+.bm-cam-preset-btn {
+  border: 0;
+  background: transparent;
+  color: #CBD5E1;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.3rem 0.68rem;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.bm-cam-preset-btn:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.bm-cam-preset-btn.is-active {
+  background: var(--bm-primary);
+  color: #FFFFFF;
 }
 
 .bm-diorama-tooltip {

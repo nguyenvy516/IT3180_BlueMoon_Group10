@@ -71,7 +71,7 @@
     </div>
   </div>
 
-  <!-- 3. Clean 30-Floor 3D Architectural Diorama Box -->
+  <!-- 3. Upgraded 30-Floor 3D Architectural Diorama V2 Box -->
   <section class="bm-diorama-card mb-3 no-print"
            id="bmDioramaRoot"
            data-img-exterior="{{ url_for('static', filename='img/landing/hero-1-exterior.jpg') }}"
@@ -80,17 +80,34 @@
            data-img-living="{{ url_for('static', filename='img/landing/campaign-1-living.jpg') }}"
            data-img-community="{{ url_for('static', filename='img/landing/campaign-2-community.jpg') }}"
            data-households-url="{{ url_for('residents.households') }}"
+           data-members-url="{{ url_for('residents.members') }}"
            data-reconcile-url="{{ url_for('payments.reconcile_mandatory') }}"
+           data-voluntary-url="{{ url_for('payments.reconcile_voluntary') }}"
+           data-voluntary-stats-url="{{ url_for('reports.voluntary_stats') }}"
+           data-pending-count="{{ stats.pending_payments }}"
            aria-label="Mô hình 3D tương tác 30 tầng Chung cư BlueMoon">
     <div class="bm-diorama-bar py-2 px-3">
       <div class="d-flex align-items-center gap-2">
         <h3 class="h6 fw-bold text-dark mb-0">Mô hình 3D Tòa nhà BlueMoon</h3>
-        <span class="text-muted small d-none d-md-inline">&middot; Bấm vào tầng bất kỳ để xem căn hộ</span>
+        <span class="text-muted small d-none d-xl-inline">&middot; Bấm tầng hoặc điểm trên đảo để xem chi tiết</span>
       </div>
-      <div class="bm-lens-group" role="group" aria-label="Chọn ống kính dữ liệu">
-        <button type="button" class="bm-lens-btn is-active" data-lens="debt">Công nợ</button>
-        <button type="button" class="bm-lens-btn" data-lens="residents">Dân cư</button>
-        <button type="button" class="bm-lens-btn" data-lens="funds">Quỹ</button>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="bm-diorama-search-wrap">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input type="text"
+                 id="bmDioramaSearch"
+                 class="bm-diorama-search"
+                 placeholder="Tìm căn (VD: 12A05)..."
+                 aria-label="Tìm nhanh căn hộ trên mô hình 3D">
+        </div>
+        <div class="bm-lens-group" role="group" aria-label="Chọn ống kính dữ liệu">
+          <button type="button" class="bm-lens-btn is-active" data-lens="debt">Công nợ</button>
+          <button type="button" class="bm-lens-btn" data-lens="residents">Dân cư</button>
+          <button type="button" class="bm-lens-btn" data-lens="funds">Quỹ</button>
+        </div>
+        <button type="button" class="bm-lens-btn border bg-white" id="bmCamAtmosphere" title="Chuyển ánh sáng bầu trời">
+          <i class="bi bi-moon-stars me-1"></i>Đêm trăng
+        </button>
       </div>
     </div>
 
@@ -101,18 +118,27 @@
         <!-- Left 30-Floor Elevator Rail -->
         <div class="bm-elevator-rail" id="bmElevatorRail" aria-label="Thanh chọn nhanh 30 tầng"></div>
 
-        <!-- Minimal Camera Controls -->
-        <div class="bm-diorama-controls">
-          <button type="button" class="bm-cam-btn" id="bmCamAutoSpin" title="Tự động xoay"><i class="bi bi-arrow-repeat"></i><span>Xoay</span></button>
-          <button type="button" class="bm-cam-btn" id="bmCamReset" title="Đặt lại góc nhìn"><i class="bi bi-bullseye"></i><span>Đặt lại</span></button>
-        </div>
-
-        <!-- Compact Legend -->
+        <!-- Compact Legend (Top-Left beside rail) -->
         <div class="bm-diorama-legend">
           <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#16a34a;"></span>Xong</span>
           <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#4f5de8;"></span>Chờ duyệt</span>
           <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#e11d48;"></span>Còn nợ</span>
           <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#94a3b8;"></span>Trống</span>
+        </div>
+
+        <!-- Camera Controls (Top-Right) -->
+        <div class="bm-diorama-controls">
+          <button type="button" class="bm-cam-btn is-active" id="bmCamExplode" title="Tách khe tầng trên khi chọn tầng"><i class="bi bi-layers"></i><span>Tách tầng: Bật</span></button>
+          <button type="button" class="bm-cam-btn" id="bmCamAutoSpin" title="Tự động xoay"><i class="bi bi-arrow-repeat"></i><span>Xoay</span></button>
+          <button type="button" class="bm-cam-btn" id="bmCamReset" title="Đặt lại góc nhìn"><i class="bi bi-bullseye"></i><span>Đặt lại</span></button>
+        </div>
+
+        <!-- 4 Camera Presets (Bottom-Center) -->
+        <div class="bm-cam-presets" role="group" aria-label="Góc máy nhanh">
+          <button type="button" class="bm-cam-preset-btn is-active" data-preset="overview">Toàn cảnh đảo</button>
+          <button type="button" class="bm-cam-preset-btn" data-preset="plaza">Sảnh &amp; Công viên</button>
+          <button type="button" class="bm-cam-preset-btn" data-preset="tower">Tháp 30 tầng</button>
+          <button type="button" class="bm-cam-preset-btn" data-preset="rooftop">Sky Terrace T30</button>
         </div>
 
         <!-- Hover Tooltip -->
