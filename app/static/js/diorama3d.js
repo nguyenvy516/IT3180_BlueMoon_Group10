@@ -837,6 +837,26 @@
     }
   }
 
+  function getCurrentZodiacId() {
+    const now = new Date();
+    const m = now.getMonth() + 1;
+    const d = now.getDate();
+    if ((m === 3 && d >= 21) || (m === 4 && d <= 19)) return "aries";
+    if ((m === 4 && d >= 20) || (m === 5 && d <= 20)) return "taurus";
+    if ((m === 5 && d >= 21) || (m === 6 && d <= 20)) return "gemini";
+    if ((m === 6 && d >= 21) || (m === 7 && d <= 22)) return "cancer";
+    if ((m === 7 && d >= 23) || (m === 8 && d <= 22)) return "leo";
+    if ((m === 8 && d >= 23) || (m === 9 && d <= 22)) return "virgo";
+    if ((m === 9 && d >= 23) || (m === 10 && d <= 22)) return "libra";
+    if ((m === 10 && d >= 23) || (m === 11 && d <= 21)) return "scorpius";
+    if ((m === 11 && d >= 22) || (m === 12 && d <= 21)) return "sagittarius";
+    if ((m === 12 && d >= 22) || (m === 1 && d <= 19)) return "capricornus";
+    if ((m === 1 && d >= 20) || (m === 2 && d <= 18)) return "aquarius";
+    return "pisces";
+  }
+
+  const ACTIVE_ZODIAC_ID = getCurrentZodiacId();
+
   function drawZodiacConstellations(t) {
     zodiacHitBoxes = [];
     const sc = Math.max(0.72, Math.min(1.18, width / 880));
@@ -846,15 +866,31 @@
       const z = ZODIAC_CONSTELLATIONS[idx];
       const cx = z.cx * width + parallaxX;
       const cy = z.cy * height;
+      const isCurrent = z.id === ACTIVE_ZODIAC_ID;
       const isHov = hoveredZodiac === z.id;
+      const isGlow = isCurrent || isHov;
       const baseAlpha = atmosphere === "night" ? 1 : 0.65;
+      const pulse = 0.78 + 0.22 * Math.sin(t * 0.0032);
+
+      ctx.save();
+      // Subtle celestial aura behind the current month's zodiac sign
+      if (isCurrent) {
+        const auraR = 24 * sc;
+        const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, auraR);
+        aura.addColorStop(0, "rgba(254, 240, 138, " + (0.09 * pulse).toFixed(2) + ")");
+        aura.addColorStop(0.6, "rgba(165, 180, 252, " + (0.05 * pulse).toFixed(2) + ")");
+        aura.addColorStop(1, "rgba(165, 180, 252, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Constellation connecting lines
-      ctx.save();
-      ctx.strokeStyle = isHov
-        ? "rgba(254, 240, 138, 0.75)"
-        : "rgba(199, 210, 254, " + (0.2 * baseAlpha).toFixed(2) + ")";
-      ctx.lineWidth = isHov ? 1.25 : 0.8;
+      ctx.strokeStyle = isGlow
+        ? "rgba(254, 240, 138, " + (isCurrent ? 0.42 * pulse : 0.48).toFixed(2) + ")"
+        : "rgba(199, 210, 254, " + (0.12 * baseAlpha).toFixed(2) + ")";
+      ctx.lineWidth = isGlow ? 1.0 : 0.7;
       ctx.beginPath();
       for (const [a, b] of z.edges) {
         const sa = z.stars[a], sb = z.stars[b];
@@ -868,38 +904,39 @@
         const [ox, oy] = z.stars[sIdx];
         const sx = cx + ox * sc;
         const sy = cy + oy * sc;
-        const tw = 0.65 + 0.35 * Math.sin(t * 0.0028 + idx * 1.3 + sIdx * 0.9);
-        const r = (isHov ? 2.1 : 1.35) * sc;
+        const tw = 0.7 + 0.3 * Math.sin(t * 0.0028 + idx * 1.3 + sIdx * 0.9);
+        const r = (isCurrent ? 1.65 : isHov ? 1.6 : 1.1) * sc;
 
-        if (isHov || sIdx === 0) {
-          const halo = ctx.createRadialGradient(sx, sy, 0.3, sx, sy, r * 3.2);
-          halo.addColorStop(0, isHov ? "rgba(254, 240, 138, 0.7)" : "rgba(199, 210, 254, " + (0.38 * baseAlpha * tw).toFixed(2) + ")");
+        if (isGlow) {
+          const halo = ctx.createRadialGradient(sx, sy, 0.2, sx, sy, r * 2.8);
+          halo.addColorStop(0, "rgba(254, 240, 138, " + (0.42 * tw).toFixed(2) + ")");
           halo.addColorStop(1, "rgba(199, 210, 254, 0)");
           ctx.fillStyle = halo;
           ctx.beginPath();
-          ctx.arc(sx, sy, r * 3.2, 0, Math.PI * 2);
+          ctx.arc(sx, sy, r * 2.8, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        ctx.fillStyle = isHov
-          ? "#fffbeb"
-          : "rgba(241, 245, 255, " + (0.72 * baseAlpha * tw).toFixed(2) + ")";
+        ctx.fillStyle = isGlow
+          ? "rgba(255, 251, 235, " + (0.85 * tw).toFixed(2) + ")"
+          : "rgba(226, 232, 255, " + (0.48 * baseAlpha * tw).toFixed(2) + ")";
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
-      }
 
-      // Subtle zodiac glyph underneath
-      ctx.font = (isHov ? "700 11px" : "600 9px") + " system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.fillStyle = isHov
-        ? "rgba(254, 240, 138, 0.95)"
-        : "rgba(199, 210, 254, " + (0.34 * baseAlpha).toFixed(2) + ")";
-      ctx.fillText(isHov ? z.sym + " " + z.vi : z.sym, cx, cy + 13 * sc);
+        if (isCurrent && sIdx === 0) {
+          const fLen = 4.2 * sc * pulse;
+          ctx.strokeStyle = "rgba(255, 251, 235, 0.55)";
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.moveTo(sx - fLen, sy); ctx.lineTo(sx + fLen, sy);
+          ctx.moveTo(sx, sy - fLen); ctx.lineTo(sx, sy + fLen);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
 
-      zodiacHitBoxes.push({ id: z.id, x: cx, y: cy, r: 22 * sc, z: z });
+      zodiacHitBoxes.push({ id: z.id, x: cx, y: cy, r: 22 * sc, z: z, isCurrent: isCurrent });
     }
   }
 
@@ -1729,7 +1766,8 @@
     hoveredZodiac = hitZod ? hitZod.id : null;
     if (hitZod && tooltipEl) {
       tooltipEl.innerHTML =
-        "<strong>" + hitZod.z.sym + " " + hitZod.z.vi + "</strong> (" + hitZod.z.en + ") &middot; Chòm sao Hoàng Đạo";
+        "<strong>" + hitZod.z.sym + " " + hitZod.z.vi + "</strong> (" + hitZod.z.en + ")" +
+        (hitZod.isCurrent ? " &middot; <span style='color:#fde68a;'>Đang chiếu sáng tháng này</span>" : " &middot; Chòm sao Hoàng Đạo");
       tooltipEl.style.display = "block";
       tooltipEl.style.left = Math.min(width - 240, Math.max(76, mx + 14)) + "px";
       tooltipEl.style.top = Math.max(12, my - 18) + "px";

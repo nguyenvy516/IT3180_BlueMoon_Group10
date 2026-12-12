@@ -122,7 +122,7 @@ def _register_request_hooks(app: Flask) -> None:
             last_activity = session.get("last_activity")
             if last_activity is not None and (now_ts - int(last_activity)) > timeout_seconds:
                 session.clear()
-                if request.endpoint not in ("auth.login", "health"):
+                if request.endpoint not in ("index", "landing", "auth.login", "health"):
                     flash(
                         "Phiên làm việc đã hết hạn do không thao tác. Vui lòng đăng nhập lại.",
                         "warning",
@@ -132,7 +132,7 @@ def _register_request_hooks(app: Flask) -> None:
                 user = db.session.get(User, user_id)
                 if user is None or not user.is_valid_session_user():
                     session.clear()
-                    if request.endpoint not in ("auth.login", "health"):
+                    if request.endpoint not in ("index", "landing", "auth.login", "health"):
                         flash(
                             "Tài khoản của bạn đã hết hiệu lực truy cập hoặc hộ gia đình đã chuyển đi.",
                             "danger",
@@ -279,8 +279,6 @@ def _register_core_routes(app: Flask) -> None:
 
     @app.route("/", methods=["GET"])
     def index():
-        if getattr(g, "current_user", None) is not None:
-            return redirect(url_for("dashboard"))
         return render_template("landing.html")
 
     @app.route("/home", methods=["GET"])

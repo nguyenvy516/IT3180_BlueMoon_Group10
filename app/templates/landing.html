@@ -85,6 +85,7 @@
     <nav class="d-none d-md-flex align-items-center gap-2" aria-label="Điều hướng trang giới thiệu">
       <a href="#top" class="bm-topnav-link">Trang chủ</a>
       <a href="#campaigns" class="bm-topnav-link">Không gian &amp; Chiến dịch</a>
+      <a href="#masterplan" class="bm-topnav-link">Bản thiết kế &amp; 3D</a>
       <a href="#contact-bql" class="bm-topnav-link">Liên hệ BQL</a>
     </nav>
 
@@ -221,7 +222,97 @@
       </div>
     </div>
   </section>
+
+  <!-- Master Plan Blueprint & High-Detail 3D Architectural Showcase Section -->
+  <section id="masterplan" class="bm-masterplan-section">
+    <div class="container position-relative" style="max-width: 1160px; z-index: 2;">
+      <div class="text-center mb-5">
+        <span class="bm-eyebrow-pill mb-3">03 &bull; Quy hoạch &amp; Bản thiết kế tổng thể</span>
+        <h2 class="bm-display-title display-6 mb-2">
+          Kiến trúc tổng thể <span class="bm-moon-highlight">Chung cư BlueMoon</span>
+        </h2>
+        <p class="text-muted mx-auto mb-0" style="max-width: 640px;">
+          Quan sát trực quan bản vẽ kỹ thuật đo đạc tỷ lệ 1:500 cùng mô hình 3D kiến trúc toàn khu với tòa tháp 30 tầng, công viên ven sông và quảng trường đài phun nước.
+        </p>
+      </div>
+
+      <!-- Part 1: Click-to-Zoom Architectural Technical Blueprint -->
+      <div class="mb-5">
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+          <div>
+            <div class="small fw-semibold text-uppercase" style="color: var(--bm-primary); letter-spacing: 0.06em;">Phần 1 &middot; Bản vẽ kỹ thuật đo đạc</div>
+            <h3 class="bm-display-title h4 mb-0">Mặt bằng tổng thể &amp; Mặt đứng 30 tầng (Tỷ lệ 1:500)</h3>
+          </div>
+          <span class="small text-muted"><i class="bi bi-zoom-in me-1"></i>Bấm vào bản vẽ để phóng to chi tiết</span>
+        </div>
+
+        <button type="button"
+                class="bm-blueprint-card"
+                data-bs-toggle="modal"
+                data-bs-target="#bmBlueprintLightbox"
+                aria-label="Phóng to bản vẽ thiết kế tổng thể Chung cư BlueMoon">
+          <img src="{{ url_for('static', filename='img/landing/master-blueprint.jpg') }}"
+               alt="Bản vẽ kỹ thuật đo đạc tổng thể và mặt đứng 30 tầng Chung cư BlueMoon">
+          <span class="bm-blueprint-zoom-pill">
+            <i class="bi bi-arrows-fullscreen me-1"></i>Phóng to bản vẽ
+          </span>
+        </button>
+      </div>
+
+      <!-- Part 2: Landing-Exclusive High-Detail 3D Architectural Showcase -->
+      <div>
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+          <div>
+            <div class="small fw-semibold text-uppercase" style="color: var(--bm-primary); letter-spacing: 0.06em;">Phần 2 &middot; Phối cảnh 3D toàn khu</div>
+            <h3 class="bm-display-title h4 mb-0">Mô hình kiến trúc 3D BlueMoon bên dòng sông ánh trăng</h3>
+          </div>
+          <span class="small text-muted"><i class="bi bi-mouse me-1"></i>Kéo chuột để xoay góc nhìn &middot; Cuộn để thu phóng</span>
+        </div>
+
+        <div class="bm-landing-3d-shell" id="bmLanding3dRoot">
+          <canvas id="bmLanding3dCanvas" aria-label="Mô hình 3D kiến trúc Chung cư BlueMoon"></canvas>
+          <div class="bm-landing-3d-controls">
+            <button type="button" class="bm-l3d-pill" id="bmL3dMood">
+              <i class="bi bi-moon-stars me-1"></i>Đêm trăng
+            </button>
+            <button type="button" class="bm-l3d-pill" id="bmL3dSpin">
+              <i class="bi bi-pause-circle me-1"></i>Tạm dừng xoay
+            </button>
+          </div>
+          <div class="bm-landing-3d-caption">
+            <span>Tòa tháp 30 tầng &middot; Quảng trường Đài phun nước &middot; Cầu đá &amp; Bến sông</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
+
+<!-- Blueprint Fullscreen Lightbox Modal -->
+<div class="modal fade" id="bmBlueprintLightbox" tabindex="-1" aria-labelledby="bmBlueprintLightboxTitle" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
+      <div class="modal-header py-2 px-3 bg-white border-bottom">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-rulers text-primary"></i>
+          <h2 class="modal-title h6 fw-bold mb-0" id="bmBlueprintLightboxTitle">Bản vẽ kỹ thuật đo đạc tổng thể — BlueMoon Residence (Sheet A-01)</h2>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="bmBlueprintToggleZoom">
+            <i class="bi bi-zoom-in me-1"></i>Phóng 160%
+          </button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng bản vẽ"></button>
+        </div>
+      </div>
+      <div class="modal-body p-2 p-md-3 bg-light text-center bm-lightbox-body" id="bmBlueprintZoomArea">
+        <img src="{{ url_for('static', filename='img/landing/master-blueprint.jpg') }}"
+             alt="Bản vẽ kỹ thuật đo đạc tổng thể Chung cư BlueMoon (phóng to)"
+             class="bm-lightbox-img"
+             id="bmBlueprintFullImg">
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- Panoramic Footer with Sleek Bottom Liquid Glass Dock -->
 <footer id="contact-bql"
@@ -280,18 +371,30 @@
         </div>
 
         <div id="bmPaneLogin">
+          {% if errors and errors.get('general') %}
+          <div class="alert alert-danger py-2 px-3 small mb-3" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ errors.get('general') }}
+          </div>
+          {% endif %}
           <form method="post" action="{{ url_for('auth.login') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if next_url %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+            {% endif %}
 
             <div class="mb-3">
               <label for="landing-username" class="form-label fw-semibold text-dark small mb-1">Tên đăng nhập</label>
               <input type="text"
                      id="landing-username"
                      name="username"
-                     class="form-control bm-bright-input rounded-3 py-2"
+                     value="{{ username or '' }}"
+                     class="form-control bm-bright-input rounded-3 py-2 {% if errors and errors.get('username') %}is-invalid{% endif %}"
                      placeholder="bqt_admin hoặc cudan_12a05"
                      autocomplete="username"
                      required>
+              {% if errors and errors.get('username') %}
+              <div class="invalid-feedback">{{ errors.get('username') }}</div>
+              {% endif %}
               <div class="form-text small text-muted">Thử <code>bqt_admin</code> (Ban quản trị) hoặc <code>cudan_12a05</code> (Cư dân) &bull; MK: <code>BlueMoon@2026</code></div>
             </div>
 
@@ -300,10 +403,13 @@
               <input type="password"
                      id="landing-password"
                      name="password"
-                     class="form-control bm-bright-input rounded-3 py-2"
+                     class="form-control bm-bright-input rounded-3 py-2 {% if errors and errors.get('password') %}is-invalid{% endif %}"
                      placeholder="Nhập mật khẩu"
                      autocomplete="current-password"
                      required>
+              {% if errors and errors.get('password') %}
+              <div class="invalid-feedback">{{ errors.get('password') }}</div>
+              {% endif %}
             </div>
 
             <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold rounded-pill">
@@ -362,32 +468,48 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script src="{{ url_for('static', filename='js/landing_diorama3d.js') }}"></script>
 <script>
 (function () {
   const slides = Array.from(document.querySelectorAll(".bm-hero-slide"));
   const dots = Array.from(document.querySelectorAll(".bm-hero-dot"));
-  if (!slides.length) return;
-  let current = 0;
-  let timer = null;
+  if (slides.length) {
+    let current = 0;
+    let timer = null;
 
-  function showSlide(idx) {
-    current = (idx + slides.length) % slides.length;
-    slides.forEach((el, i) => el.classList.toggle("is-active", i === current));
-    dots.forEach((el, i) => el.classList.toggle("is-active", i === current));
+    function showSlide(idx) {
+      current = (idx + slides.length) % slides.length;
+      slides.forEach((el, i) => el.classList.toggle("is-active", i === current));
+      dots.forEach((el, i) => el.classList.toggle("is-active", i === current));
+    }
+
+    function resetTimer() {
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => showSlide(current + 1), 6500);
+    }
+
+    const prevBtn = document.getElementById("bmHeroPrev");
+    const nextBtn = document.getElementById("bmHeroNext");
+    if (prevBtn) prevBtn.addEventListener("click", () => { showSlide(current - 1); resetTimer(); });
+    if (nextBtn) nextBtn.addEventListener("click", () => { showSlide(current + 1); resetTimer(); });
+    dots.forEach((d, i) => d.addEventListener("click", () => { showSlide(i); resetTimer(); }));
+
+    resetTimer();
   }
 
-  function resetTimer() {
-    if (timer) clearInterval(timer);
-    timer = setInterval(() => showSlide(current + 1), 6500);
+  // Blueprint Lightbox Zoom Toggle
+  const zoomBtn = document.getElementById("bmBlueprintToggleZoom");
+  const fullImg = document.getElementById("bmBlueprintFullImg");
+  if (zoomBtn && fullImg) {
+    let zoomed = false;
+    zoomBtn.addEventListener("click", () => {
+      zoomed = !zoomed;
+      fullImg.classList.toggle("is-zoomed", zoomed);
+      zoomBtn.innerHTML = zoomed
+        ? '<i class="bi bi-zoom-out me-1"></i>Thu gọn 100%'
+        : '<i class="bi bi-zoom-in me-1"></i>Phóng 160%';
+    });
   }
-
-  const prevBtn = document.getElementById("bmHeroPrev");
-  const nextBtn = document.getElementById("bmHeroNext");
-  if (prevBtn) prevBtn.addEventListener("click", () => { showSlide(current - 1); resetTimer(); });
-  if (nextBtn) nextBtn.addEventListener("click", () => { showSlide(current + 1); resetTimer(); });
-  dots.forEach((d, i) => d.addEventListener("click", () => { showSlide(i); resetTimer(); }));
-
-  resetTimer();
 
   const tabLogin = document.getElementById("bmTabLogin");
   const tabReg = document.getElementById("bmTabRegister");
@@ -410,6 +532,13 @@
       if (modalTitle) modalTitle.textContent = "Đăng ký tài khoản Cư dân";
     });
   }
+
+  {% if auto_open_login and not current_user %}
+  const loginModalEl = document.getElementById("bmLoginModal");
+  if (loginModalEl && typeof bootstrap !== "undefined") {
+    new bootstrap.Modal(loginModalEl).show();
+  }
+  {% endif %}
 })();
 </script>
 </body>

@@ -129,7 +129,8 @@ def login():
                 return redirect(next_url or url_for("dashboard"))
 
     return render_template(
-        "auth/login.html",
+        "landing.html",
+        auto_open_login=True,
         errors=errors,
         username=username_val,
         next_url=next_url or "",
@@ -142,7 +143,7 @@ def logout():
     """UC04: Đăng xuất khỏi hệ thống."""
     session.clear()
     flash("Bạn đã đăng xuất khỏi hệ thống an toàn.", "info")
-    return redirect(url_for("auth.login"))
+    return redirect(url_for("index"))
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
