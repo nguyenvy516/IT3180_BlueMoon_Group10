@@ -25,7 +25,7 @@
     <div class="row g-2 align-items-end">
       <div class="col-6 col-md-2">
         <label class="form-label small fw-medium mb-1">Kỳ thu phí <span class="text-danger">*</span></label>
-        <select name="period_id" class="form-select form-select-sm">
+        <select name="period_id" class="form-select form-select-sm bm-bright-input">
           {% for p in periods %}
           <option value="{{ p.id }}" {% if selected_period and selected_period.id == p.id %}selected{% endif %}>{{ p.display_name }}</option>
           {% endfor %}
@@ -33,12 +33,12 @@
       </div>
       <div class="col-6 col-md-2">
         <label class="form-label small fw-medium mb-1">Số căn hộ</label>
-        <input type="text" name="apartment_number" value="{{ apt_q }}" class="form-control form-control-sm {% if apt_error %}is-invalid{% endif %}" placeholder="VD: 12A05">
+        <input type="text" name="apartment_number" value="{{ apt_q }}" class="form-control form-control-sm bm-bright-input {% if apt_error %}is-invalid{% endif %}" placeholder="VD: 12A05">
         {% if apt_error %}<div class="invalid-feedback">{{ apt_error }}</div>{% endif %}
       </div>
       <div class="col-6 col-md-3">
         <label class="form-label small fw-medium mb-1">Trạng thái đóng phí</label>
-        <select name="payment_status" class="form-select form-select-sm">
+        <select name="payment_status" class="form-select form-select-sm bm-bright-input">
           <option value="">Tất cả</option>
           <option value="PAID" {% if status_q == 'PAID' %}selected{% endif %}>Đã hoàn thành</option>
           <option value="PENDING" {% if status_q == 'PENDING' %}selected{% endif %}>Chờ BQT xác nhận</option>
@@ -48,7 +48,7 @@
       </div>
       <div class="col-6 col-md-3">
         <label class="form-label small fw-medium mb-1">Quỹ đóng góp tự nguyện</label>
-        <select name="voluntary_fund_id" class="form-select form-select-sm">
+        <select name="voluntary_fund_id" class="form-select form-select-sm bm-bright-input">
           <option value="">Tất cả các quỹ</option>
           {% for f in vol_funds %}
           <option value="{{ f.id }}" {% if fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
@@ -64,10 +64,30 @@
 </form>
 
 <div class="row g-3 mb-3">
-  <div class="col-6 col-lg-3">{{ render_kpi_card("Đã hoàn thành", status_counts.get('PAID', 0) ~ " hộ", icon="bi-check-circle", tone="success") }}</div>
-  <div class="col-6 col-lg-3">{{ render_kpi_card("Chờ BQT xác nhận", status_counts.get('PENDING', 0) ~ " hộ", icon="bi-hourglass-split", tone="info") }}</div>
-  <div class="col-6 col-lg-3">{{ render_kpi_card("Đóng 1 phần / Chưa đóng", (status_counts.get('PARTIAL', 0) + status_counts.get('UNPAID', 0)) ~ " hộ", icon="bi-exclamation-circle", tone="warning") }}</div>
-  <div class="col-6 col-lg-3">{{ render_kpi_card("Tổng còn nợ kỳ " ~ selected_period.display_name, total_debt|vnd ~ " đ", icon="bi-cash-stack", tone="danger") }}</div>
+  <div class="col-6 col-lg-3">
+    <div class="bm-kpi-minimal">
+      <div class="bm-kpi-minimal-label">Đã hoàn thành</div>
+      <div class="bm-kpi-minimal-value" style="color: #15803D;">{{ status_counts.get('PAID', 0) }} <span class="fs-6 fw-normal text-muted">hộ</span></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="bm-kpi-minimal">
+      <div class="bm-kpi-minimal-label">Chờ BQT xác nhận</div>
+      <div class="bm-kpi-minimal-value" style="color: var(--bm-primary);">{{ status_counts.get('PENDING', 0) }} <span class="fs-6 fw-normal text-muted">hộ</span></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="bm-kpi-minimal">
+      <div class="bm-kpi-minimal-label">Đóng 1 phần / Chưa đóng</div>
+      <div class="bm-kpi-minimal-value" style="color: #BE123C;">{{ status_counts.get('PARTIAL', 0) + status_counts.get('UNPAID', 0) }} <span class="fs-6 fw-normal text-muted">hộ</span></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="bm-kpi-minimal">
+      <div class="bm-kpi-minimal-label">Tổng còn nợ kỳ {{ selected_period.display_name }}</div>
+      <div class="bm-kpi-minimal-value" style="color: {% if total_debt > 0 %}#BE123C{% else %}#15803D{% endif %};">{{ total_debt|vnd }} đ</div>
+    </div>
+  </div>
 </div>
 
 <div class="card bm-card">
@@ -77,15 +97,14 @@
       <table class="table table-hover align-middle mb-0 small">
         <thead>
           <tr>
-            <th class="text-col ps-3">Số căn hộ</th>
-            <th class="text-col">Chủ hộ</th>
-            <th class="num-col">Diện tích (m²)</th>
+            <th class="text-col ps-3">Căn hộ &amp; Chủ hộ</th>
+            <th class="num-col">Diện tích</th>
             <th class="num-col">Phải nộp (VNĐ)</th>
             <th class="num-col">Đã nộp (VNĐ)</th>
             <th class="num-col">Còn nợ (VNĐ)</th>
-            <th class="text-col">Trạng thái đóng phí</th>
-            <th class="num-col">Đóng góp tự nguyện</th>
-            <th class="num-col">GD chờ duyệt</th>
+            <th class="text-col">Trạng thái</th>
+            <th class="num-col">Đóng góp quỹ</th>
+            <th class="num-col">Chờ duyệt</th>
             <th class="center-col pe-3">Chi tiết</th>
           </tr>
         </thead>
@@ -93,17 +112,19 @@
           {% for r in rows %}
           {% set inv = r.invoice %}
           <tr>
-            <td class="text-col ps-3 fw-semibold">{{ r.household.apartment.apartment_number }}</td>
-            <td class="text-col">{{ r.head.full_name if r.head else '—' }}</td>
-            <td class="num-col">{{ inv.area_sqm_snapshot|area }}</td>
-            <td class="num-col">{{ inv.total_amount|vnd }}</td>
-            <td class="num-col text-success">{{ inv.paid_amount|vnd }}</td>
-            <td class="num-col fw-bold {% if inv.remaining_debt > 0 %}text-danger{% endif %}">{{ inv.remaining_debt|vnd }}</td>
+            <td class="text-col ps-3">
+              <div class="fw-semibold text-dark">{{ r.household.apartment.apartment_number }}</div>
+              <div class="text-muted" style="font-size: 0.74rem;">{{ r.head.full_name if r.head else '—' }}</div>
+            </td>
+            <td class="num-col text-muted">{{ inv.area_sqm_snapshot|area }} m²</td>
+            <td class="num-col text-dark">{{ inv.total_amount|vnd }}</td>
+            <td class="num-col" style="color: #15803D;">{{ inv.paid_amount|vnd }}</td>
+            <td class="num-col fw-bold" style="color: {% if inv.remaining_debt > 0 %}#BE123C{% else %}#6B7280{% endif %};">{{ inv.remaining_debt|vnd }}</td>
             <td class="text-col">{{ render_status_badge(inv.status) }}</td>
             <td class="num-col">{{ r.voluntary_confirmed|vnd }}</td>
             <td class="num-col">{{ r.pending_count }}</td>
             <td class="center-col pe-3">
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalHS{{ inv.id }}">Xem</button>
+              <button type="button" class="bm-row-action-btn" data-bs-toggle="modal" data-bs-target="#modalHS{{ inv.id }}">Xem</button>
             </td>
           </tr>
           {% endfor %}

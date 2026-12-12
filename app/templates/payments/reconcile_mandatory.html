@@ -15,10 +15,60 @@
 {% endblock %}
 
 {% block content %}
+<!-- Visual Pending Queue Widget -->
+<div class="bm-pending-strip {% if pending_queue_count == 0 %}is-clear{% endif %} mb-3">
+  <div class="d-flex align-items-center gap-3">
+    <div class="bm-queue-ring" aria-hidden="true">
+      <svg viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="20" fill="none" stroke="{% if pending_queue_count > 0 %}#DDE2FF{% else %}#DCFCE7{% endif %}" stroke-width="4"/>
+        <circle cx="24" cy="24" r="20" fill="none" stroke="{% if pending_queue_count > 0 %}#4F5DE8{% else %}#15803D{% endif %}" stroke-width="4" stroke-linecap="round"
+                stroke-dasharray="125.6" stroke-dashoffset="{% if pending_queue_count > 0 %}36{% else %}0{% endif %}"/>
+      </svg>
+      <span class="bm-queue-ring-val">{% if pending_queue_count > 0 %}{{ pending_queue_count }}{% else %}<i class="bi bi-check-lg"></i>{% endif %}</span>
+    </div>
+    <div>
+      <div class="text-muted" style="font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">
+        {% if pending_queue_count > 0 %}Hàng chờ đối soát{% else %}Trạng thái hàng chờ{% endif %}
+      </div>
+      <div class="fs-5 fw-bold bm-tabular lh-sm" style="color: {% if pending_queue_count > 0 %}#111827{% else %}#15803D{% endif %};">
+        {% if pending_queue_count > 0 %}{{ pending_queue_amount|vnd }} đ{% else %}Đã xử lý hết{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Visual 3-Step Pipeline -->
+  <div class="bm-flow-steps d-none d-md-inline-flex" aria-hidden="true">
+    <span class="bm-flow-node is-done"><i class="bi bi-check-circle-fill"></i>Cư dân gửi</span>
+    <i class="bi bi-chevron-right bm-flow-arrow"></i>
+    <span class="bm-flow-node {% if pending_queue_count > 0 %}is-active{% else %}is-done{% endif %}">
+      {% if pending_queue_count > 0 %}<span class="bm-pulse-dot" style="width:7px;height:7px;background:#fff;"></span>Chờ BQT ({{ pending_queue_count }}){% else %}<i class="bi bi-check-circle-fill"></i>Đã duyệt{% endif %}
+    </span>
+    <i class="bi bi-chevron-right bm-flow-arrow"></i>
+    <span class="bm-flow-node {% if pending_queue_count == 0 %}is-done{% endif %}"><i class="bi bi-receipt"></i>Biên lai</span>
+  </div>
+
+  <div>
+    {% if pending_queue_count > 0 %}
+      {% set first_pending = payments | selectattr('status', 'equalto', 'PENDING') | list | first %}
+      {% if first_pending %}
+      <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalRecM{{ first_pending.id }}">
+        Đối soát ngay <i class="bi bi-arrow-right ms-1"></i>
+      </button>
+      {% else %}
+      <a href="{{ url_for('payments.reconcile_mandatory', status='PENDING') }}" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
+        Mở hàng chờ ({{ pending_queue_count }})
+      </a>
+      {% endif %}
+    {% else %}
+      <span class="badge rounded-pill px-3 py-2 fw-semibold" style="background: #ECFDF5; color: #15803D;">0 tồn đọng</span>
+    {% endif %}
+  </div>
+</div>
+
 <!-- Khối 1: Ghi nhận thu tiền trực tiếp tại văn phòng -->
 <div class="card bm-card mb-4">
-  <div class="card-header bg-white border-bottom py-3">
-    <h2 class="h6 fw-bold mb-0"><i class="bi bi-cash-coin me-2 text-success" aria-hidden="true"></i>Ghi nhận thu phí bắt buộc trực tiếp tại văn phòng</h2>
+  <div class="card-header bg-transparent border-bottom py-2 px-3">
+    <h2 class="h6 fw-bold mb-0">Ghi nhận thu phí bắt buộc trực tiếp tại văn phòng</h2>
   </div>
   <div class="card-body">
     <form method="get" action="{{ url_for('payments.reconcile_mandatory') }}" class="row g-2 align-items-end mb-3" data-no-loading>
@@ -27,7 +77,7 @@
       {% if filter_period_id %}<input type="hidden" name="period_id" value="{{ filter_period_id }}">{% endif %}
       <div class="col-md-3">
         <label class="form-label small fw-medium mb-1">Kỳ thu phí</label>
-        <select name="lookup_period_id" class="form-select form-select-sm">
+        <select name="lookup_period_id" class="form-select form-select-sm bm-bright-input">
           {% for p in periods %}
           <option value="{{ p.id }}" {% if lookup_period_id == p.id %}selected{% endif %}>Kỳ {{ p.display_name }}</option>
           {% endfor %}
@@ -35,10 +85,10 @@
       </div>
       <div class="col-md-4">
         <label class="form-label small fw-medium mb-1">Số căn hộ (hoặc Mã hộ còn nợ)</label>
-        <input type="text" name="lookup_apt" value="{{ lookup_apt }}" class="form-control form-control-sm" placeholder="VD: 12A05">
+        <input type="text" name="lookup_apt" value="{{ lookup_apt }}" class="form-control form-control-sm bm-bright-input" placeholder="VD: 12A05">
       </div>
       <div class="col-md-auto">
-        <button type="submit" class="btn btn-primary btn-sm">
+        <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3">
           <i class="bi bi-search me-1" aria-hidden="true"></i>Tra cứu công nợ
         </button>
       </div>
@@ -57,12 +107,12 @@
       <strong>{{ inv.pending_amount|vnd }} VNĐ</strong> ở trạng thái <em>Chờ BQT xác nhận</em>.
     </div>
     {% endif %}
-    <div class="p-3 rounded bg-light border small mb-3">
-      <div class="fw-bold mb-1">Căn hộ {{ inv.household.apartment.apartment_number }} ({{ inv.household.household_code }}) – Kỳ {{ inv.billing_period.display_name }}</div>
-      <div>
+    <div class="p-3 rounded-3 bg-light border small mb-3">
+      <div class="fw-bold text-dark mb-1">Căn hộ {{ inv.household.apartment.apartment_number }} ({{ inv.household.household_code }}) &middot; Kỳ {{ inv.billing_period.display_name }}</div>
+      <div class="bm-tabular">
         Tổng phải nộp: <strong>{{ inv.total_amount|vnd }} đ</strong> &bull;
-        Đã xác nhận: <strong class="text-success">{{ inv.paid_amount|vnd }} đ</strong> &bull;
-        Còn nợ: <strong class="text-danger fs-6">{{ inv.remaining_debt|vnd }} đ</strong>
+        Đã xác nhận: <strong style="color: #15803D;">{{ inv.paid_amount|vnd }} đ</strong> &bull;
+        Còn nợ: <strong class="fs-6" style="color: #BE123C;">{{ inv.remaining_debt|vnd }} đ</strong>
       </div>
     </div>
     <form method="post" action="{{ url_for('payments.reconcile_mandatory') }}">
@@ -71,26 +121,26 @@
       <div class="row g-3">
         <div class="col-md-3">
           <label class="form-label small fw-medium">Số tiền thu (VNĐ) <span class="text-danger">*</span></label>
-          <input type="number" name="amount" value="{{ inv.remaining_debt }}" max="{{ inv.remaining_debt }}" class="form-control form-control-sm" required>
+          <input type="number" name="amount" value="{{ inv.remaining_debt }}" max="{{ inv.remaining_debt }}" class="form-control form-control-sm bm-bright-input" required>
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-medium">Phương thức nộp <span class="text-danger">*</span></label>
-          <select name="payment_method" class="form-select form-select-sm">
+          <select name="payment_method" class="form-select form-select-sm bm-bright-input">
             <option value="CASH">Tiền mặt</option>
             <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
           </select>
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-medium">Ngày thu <span class="text-danger">*</span></label>
-          <input type="date" name="payment_date" value="{{ today_iso }}" max="{{ today_iso }}" class="form-control form-control-sm" required>
+          <input type="date" name="payment_date" value="{{ today_iso }}" max="{{ today_iso }}" class="form-control form-control-sm bm-bright-input" required>
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-medium">Ghi chú</label>
-          <input type="text" name="notes" class="form-control form-control-sm" placeholder="Thu trực tiếp tại văn phòng">
+          <input type="text" name="notes" class="form-control form-control-sm bm-bright-input" placeholder="Thu trực tiếp tại văn phòng">
         </div>
       </div>
       <div class="mt-3">
-        <button type="submit" class="btn btn-success btn-sm">
+        <button type="submit" class="btn btn-success btn-sm rounded-pill px-4">
           <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Ghi nhận thu &amp; Sinh biên lai
         </button>
       </div>
@@ -99,41 +149,50 @@
   </div>
 </div>
 
-<!-- Khối 2: Đối soát giao dịch trực tuyến chờ xác nhận -->
-<div class="card bm-card">
-  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <h2 class="h6 fw-bold mb-0"><i class="bi bi-hourglass-split me-2 text-warning" aria-hidden="true"></i>Đối soát giao dịch thanh toán trực tuyến</h2>
-    <form method="get" action="{{ url_for('payments.reconcile_mandatory') }}" class="d-flex flex-wrap gap-2" data-no-loading>
-      {% if lookup_period_id %}<input type="hidden" name="lookup_period_id" value="{{ lookup_period_id }}">{% endif %}
-      {% if lookup_apt %}<input type="hidden" name="lookup_apt" value="{{ lookup_apt }}">{% endif %}
-      <select name="period_id" class="form-select form-select-sm" style="width: 145px;">
-        <option value="">Tất cả các kỳ</option>
-        {% for p in periods %}
-        <option value="{{ p.id }}" {% if filter_period_id == p.id %}selected{% endif %}>Kỳ {{ p.display_name }}</option>
-        {% endfor %}
-      </select>
-      <input type="text" name="apt" value="{{ filter_apt }}" class="form-control form-control-sm" style="width: 130px;" placeholder="Số căn hộ">
-      <select name="status" class="form-select form-select-sm" style="width: 175px;">
-        <option value="PENDING" {% if filter_status == 'PENDING' %}selected{% endif %}>Chờ BQT xác nhận</option>
-        <option value="CONFIRMED" {% if filter_status == 'CONFIRMED' %}selected{% endif %}>Đã xác nhận</option>
-        <option value="REJECTED" {% if filter_status == 'REJECTED' %}selected{% endif %}>Bị từ chối</option>
-        <option value="ALL" {% if filter_status == 'ALL' %}selected{% endif %}>Tất cả trạng thái</option>
-      </select>
-      <button type="submit" class="btn btn-primary btn-sm">Lọc</button>
-    </form>
+<!-- Khối 2: Đối soát giao dịch trực tuyến -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+  <div class="bm-pill-tabs" role="navigation" aria-label="Lọc nhanh trạng thái đối soát">
+    <a href="{{ url_for('payments.reconcile_mandatory', status='PENDING', period_id=filter_period_id or None, apt=filter_apt or None) }}" class="bm-pill-tab {% if filter_status == 'PENDING' %}is-active{% endif %}">
+      Chờ BQT xác nhận
+    </a>
+    <a href="{{ url_for('payments.reconcile_mandatory', status='CONFIRMED', period_id=filter_period_id or None, apt=filter_apt or None) }}" class="bm-pill-tab {% if filter_status == 'CONFIRMED' %}is-active{% endif %}">
+      Đã xác nhận
+    </a>
+    <a href="{{ url_for('payments.reconcile_mandatory', status='REJECTED', period_id=filter_period_id or None, apt=filter_apt or None) }}" class="bm-pill-tab {% if filter_status == 'REJECTED' %}is-active{% endif %}">
+      Bị từ chối
+    </a>
+    <a href="{{ url_for('payments.reconcile_mandatory', status='ALL', period_id=filter_period_id or None, apt=filter_apt or None) }}" class="bm-pill-tab {% if filter_status == 'ALL' %}is-active{% endif %}">
+      Tất cả
+    </a>
   </div>
+
+  <form method="get" action="{{ url_for('payments.reconcile_mandatory') }}" class="d-flex flex-wrap gap-2" data-no-loading>
+    <input type="hidden" name="status" value="{{ filter_status }}">
+    {% if lookup_period_id %}<input type="hidden" name="lookup_period_id" value="{{ lookup_period_id }}">{% endif %}
+    {% if lookup_apt %}<input type="hidden" name="lookup_apt" value="{{ lookup_apt }}">{% endif %}
+    <select name="period_id" class="form-select form-select-sm bm-bright-input" style="width: 145px;">
+      <option value="">Tất cả các kỳ</option>
+      {% for p in periods %}
+      <option value="{{ p.id }}" {% if filter_period_id == p.id %}selected{% endif %}>Kỳ {{ p.display_name }}</option>
+      {% endfor %}
+    </select>
+    <input type="text" name="apt" value="{{ filter_apt }}" class="form-control form-control-sm bm-bright-input" style="width: 125px;" placeholder="Số căn hộ">
+    <button type="submit" class="btn btn-primary btn-sm px-3">Lọc</button>
+  </form>
+</div>
+
+<div class="card bm-card">
   <div class="card-body p-0">
     {% if payments %}
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0 small">
         <thead>
           <tr>
-            <th class="text-col ps-3">Mã GD / Biên lai</th>
+            <th class="text-col ps-3">Mã GD / Thời điểm</th>
             <th class="text-col">Căn hộ &amp; Chủ hộ</th>
             <th class="text-col">Kỳ thu phí</th>
             <th class="num-col">Số tiền (VNĐ)</th>
             <th class="text-col">Phương thức &amp; Mã NH</th>
-            <th class="center-col">Thời điểm gửi</th>
             <th class="text-col">Trạng thái</th>
             <th class="center-col pe-3">Thao tác</th>
           </tr>
@@ -142,28 +201,30 @@
           {% for p in payments %}
           {% set head = p.household.head_resident %}
           <tr>
-            <td class="text-col ps-3"><code>{{ p.receipt_code or p.transaction_code }}</code></td>
+            <td class="text-col ps-3">
+              <code>{{ p.receipt_code or p.transaction_code }}</code>
+              <div class="text-muted" style="font-size: 0.72rem;">{{ p.created_at|datetime_vn }}</div>
+            </td>
             <td class="text-col">
-              <strong>{{ p.household.apartment.apartment_number }}</strong>
-              <div class="text-muted" style="font-size: 0.75rem;">{{ head.full_name if head else '' }}</div>
+              <div class="fw-semibold text-dark">{{ p.household.apartment.apartment_number }}</div>
+              <div class="text-muted" style="font-size: 0.74rem;">{{ head.full_name if head else '' }}</div>
             </td>
             <td class="text-col">
               {% for a in p.allocations %}
                 {{ a.invoice.billing_period.display_name }}{% if not loop.last %}, {% endif %}
               {% endfor %}
             </td>
-            <td class="num-col fw-bold">{{ p.amount|vnd }}</td>
+            <td class="num-col fw-bold text-dark">{{ p.amount|vnd }}</td>
             <td class="text-col">
               {{ p.payment_method|status_label }}
-              {% if p.bank_ref_code %}<div class="text-muted" style="font-size: 0.74rem;">{{ p.bank_ref_code }}</div>{% endif %}
+              {% if p.bank_ref_code %}<div class="text-muted" style="font-size: 0.72rem;">{{ p.bank_ref_code }}</div>{% endif %}
             </td>
-            <td class="center-col">{{ p.created_at|datetime_vn }}</td>
             <td class="text-col">{{ render_status_badge(p.status) }}</td>
             <td class="center-col pe-3 text-nowrap">
               {% if p.status == 'PENDING' %}
-              <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalRecM{{ p.id }}">Đối soát</button>
+              <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalRecM{{ p.id }}">Đối soát</button>
               {% elif p.status == 'CONFIRMED' %}
-              <a href="{{ url_for('payments.receipt', payment_id=p.id) }}" target="_blank" class="btn btn-outline-secondary btn-sm">Biên lai</a>
+              <a href="{{ url_for('payments.receipt', payment_id=p.id) }}" target="_blank" class="bm-row-action-btn">Biên lai</a>
               {% else %}
               <span class="text-muted small">{{ p.rejection_reason or 'Đã từ chối' }}</span>
               {% endif %}
@@ -182,48 +243,126 @@
 {% for p in payments %}
 {% if p.status == 'PENDING' %}
 <div class="modal fade" id="modalRecM{{ p.id }}" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg">
-    <div class="modal-content bm-card">
-      <div class="modal-header">
-        <h3 class="modal-title h6 fw-bold">Đối soát giao dịch {{ p.transaction_code }}</h3>
+  <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-content bm-card overflow-hidden">
+      <div class="modal-header py-3 px-4">
+        <div class="d-flex align-items-center gap-2">
+          <h3 class="modal-title h6 fw-bold mb-0">Đối soát giao dịch <code>{{ p.transaction_code }}</code></h3>
+          <span class="badge rounded-pill" style="background: #EEF0FF; color: #4F5DE8;">Căn {{ p.household.apartment.apartment_number }}</span>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
       </div>
-      <div class="modal-body small">
-        <div class="p-3 bg-light rounded border mb-3">
-          <div><strong>Căn hộ:</strong> {{ p.household.apartment.apartment_number }} ({{ p.household.household_code }})</div>
-          <div><strong>Số tiền khai báo:</strong> <span class="text-primary fw-bold fs-6">{{ p.amount|vnd }} VNĐ</span></div>
-          <div><strong>Phương thức &amp; Mã NH:</strong> {{ p.payment_method|status_label }} &bull; <code>{{ p.bank_ref_code or '—' }}</code></div>
-          <div><strong>Thời điểm chuyển khoản:</strong> {{ p.transfer_time|datetime_vn if p.transfer_time else p.payment_date|date_vn }}</div>
-          <div><strong>Ghi chú:</strong> {{ p.notes or 'Không có' }}</div>
-          {% if p.proof_file %}
-          <div class="mt-2"><a href="{{ url_for('payments.view_proof', payment_id=p.id) }}" target="_blank" class="fw-semibold">Xem tệp ảnh biên lai cư dân tải lên</a></div>
-          {% endif %}
-          <hr class="my-2">
-          <div><strong>Chi tiết đối chiếu từng kỳ:</strong></div>
-          {% for a in p.allocations %}
-          <div>• Kỳ {{ a.invoice.billing_period.display_name }}: Khai báo nộp <strong>{{ a.allocated_amount|vnd }} đ</strong> / Công nợ còn lại: <strong>{{ a.invoice.remaining_debt|vnd }} đ</strong></div>
-          {% endfor %}
-        </div>
-
-        <div class="row g-3">
-          <div class="col-md-5">
-            <form method="post" action="{{ url_for('payments.approve_mandatory', payment_id=p.id) }}"
-                  data-confirm-title="Xác nhận giao dịch"
-                  data-confirm-message="Xác nhận giao dịch {{ p.transaction_code }} đã nhận đủ {{ p.amount|vnd }} VNĐ và trừ công nợ?"
-                  data-confirm-btn="Đồng ý xác nhận"
-                  data-confirm-variant="success">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button type="submit" class="btn btn-success btn-sm w-100">
-                <i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận đủ tiền
-              </button>
-            </form>
+      <div class="modal-body p-4 small">
+        <div class="row g-4 align-items-stretch">
+          <!-- Cột trái: Soi ảnh chứng từ trực tiếp -->
+          <div class="col-lg-5 d-flex flex-column">
+            <div class="fw-semibold text-muted mb-2" style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">
+              Chứng từ chuyển khoản cư dân gửi
+            </div>
+            <div class="bm-proof-stage flex-grow-1">
+              {% if p.proof_file %}
+                <a href="{{ url_for('payments.view_proof', payment_id=p.id) }}" target="_blank" class="bm-proof-open-btn">
+                  Mở ảnh gốc <i class="bi bi-box-arrow-up-right ms-1"></i>
+                </a>
+                <a href="{{ url_for('payments.view_proof', payment_id=p.id) }}" target="_blank" title="Bấm để phóng to ảnh chứng từ">
+                  <img src="{{ url_for('payments.view_proof', payment_id=p.id) }}" alt="Biên lai chuyển khoản {{ p.transaction_code }}" class="bm-proof-img">
+                </a>
+              {% else %}
+                <div class="bm-proof-slip">
+                  <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
+                    <span class="fw-bold text-dark">Phiếu khai báo điện tử</span>
+                    <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Không kèm ảnh</span>
+                  </div>
+                  <div class="text-muted mb-1" style="font-size: 0.72rem;">Số tiền khai báo</div>
+                  <div class="fs-5 fw-bold bm-tabular mb-2" style="color: var(--bm-primary);">{{ p.amount|vnd }} VNĐ</div>
+                  <div class="d-flex justify-content-between py-1 border-top">
+                    <span class="text-muted">Phương thức</span>
+                    <strong class="text-dark">{{ p.payment_method|status_label }}</strong>
+                  </div>
+                  <div class="d-flex justify-content-between py-1 border-top">
+                    <span class="text-muted">Mã tham chiếu NH</span>
+                    <code>{{ p.bank_ref_code or '—' }}</code>
+                  </div>
+                  <div class="d-flex justify-content-between py-1 border-top">
+                    <span class="text-muted">Thời điểm CK</span>
+                    <span class="text-dark">{{ p.transfer_time|datetime_vn if p.transfer_time else p.payment_date|date_vn }}</span>
+                  </div>
+                </div>
+              {% endif %}
+            </div>
           </div>
-          <div class="col-md-7">
-            <form method="post" action="{{ url_for('payments.reject_mandatory', payment_id=p.id) }}" class="d-flex gap-2">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="text" name="rejection_reason" class="form-control form-control-sm" placeholder="Nhập lý do từ chối bắt buộc..." required>
-              <button type="submit" class="btn btn-danger btn-sm text-nowrap">Từ chối</button>
-            </form>
+
+          <!-- Cột phải: Bảng đối chiếu & Hành động duyệt/từ chối -->
+          <div class="col-lg-7 d-flex flex-column justify-content-between gap-3">
+            <div>
+              <div class="p-3 rounded-3 bg-light border mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 pb-2 mb-2 border-bottom">
+                  <div>
+                    <div class="text-muted" style="font-size: 0.72rem;">Căn hộ &amp; Mã hộ</div>
+                    <div class="fw-bold text-dark">Căn {{ p.household.apartment.apartment_number }} ({{ p.household.household_code }})</div>
+                  </div>
+                  <div class="text-end">
+                    <div class="text-muted" style="font-size: 0.72rem;">Số tiền khai báo</div>
+                    <div class="fs-5 fw-bold bm-tabular" style="color: var(--bm-primary);">{{ p.amount|vnd }} VNĐ</div>
+                  </div>
+                </div>
+                <div class="row g-2">
+                  <div class="col-sm-6">
+                    <span class="text-muted">Phương thức:</span> <strong>{{ p.payment_method|status_label }}</strong>
+                  </div>
+                  <div class="col-sm-6">
+                    <span class="text-muted">Mã NH:</span> <code>{{ p.bank_ref_code or '—' }}</code>
+                  </div>
+                  <div class="col-sm-6">
+                    <span class="text-muted">Thời điểm CK:</span> {{ p.transfer_time|datetime_vn if p.transfer_time else p.payment_date|date_vn }}
+                  </div>
+                  <div class="col-sm-6">
+                    <span class="text-muted">Ghi chú:</span> {{ p.notes or 'Không có' }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="fw-semibold text-dark mb-2">Chi tiết phân bổ công nợ theo kỳ</div>
+              <div class="border rounded-3 overflow-hidden">
+                <table class="table table-sm mb-0">
+                  <thead>
+                    <tr>
+                      <th class="text-col ps-3">Kỳ thu phí</th>
+                      <th class="num-col">Khai báo nộp</th>
+                      <th class="num-col pe-3">Công nợ còn lại</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for a in p.allocations %}
+                    <tr>
+                      <td class="text-col ps-3 fw-medium">Kỳ {{ a.invoice.billing_period.display_name }}</td>
+                      <td class="num-col fw-bold" style="color: var(--bm-primary);">{{ a.allocated_amount|vnd }} đ</td>
+                      <td class="num-col pe-3 text-muted">{{ a.invoice.remaining_debt|vnd }} đ</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="pt-3 border-top d-flex flex-column gap-2">
+              <form method="post" action="{{ url_for('payments.approve_mandatory', payment_id=p.id) }}"
+                    data-confirm-title="Xác nhận giao dịch"
+                    data-confirm-message="Xác nhận giao dịch {{ p.transaction_code }} đã nhận đủ {{ p.amount|vnd }} VNĐ và trừ công nợ?"
+                    data-confirm-btn="Đồng ý xác nhận"
+                    data-confirm-variant="success">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-success btn-sm rounded-pill w-100 py-2 fw-semibold">
+                  <i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận đủ {{ p.amount|vnd }} VNĐ &amp; Sinh biên lai
+                </button>
+              </form>
+
+              <form method="post" action="{{ url_for('payments.reject_mandatory', payment_id=p.id) }}" class="d-flex gap-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="rejection_reason" class="form-control form-control-sm bm-bright-input" placeholder="Nếu sai lệch sao kê, nhập lý do từ chối bắt buộc..." required>
+                <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3 text-nowrap">Từ chối</button>
+              </form>
+            </div>
           </div>
         </div>
       </div>

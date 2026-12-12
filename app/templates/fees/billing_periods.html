@@ -36,9 +36,9 @@
 ) }}
 
 <div class="card bm-card mb-4">
-  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <h2 class="h6 fw-bold mb-0"><i class="bi bi-calculator me-2 text-primary" aria-hidden="true"></i>Thiết lập &amp; Tính phí tự động theo diện tích căn hộ</h2>
-    <a href="{{ url_for('fees.categories') }}" class="btn btn-outline-secondary btn-sm">
+  <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <h2 class="h6 fw-bold mb-0">Thiết lập &amp; Tính phí tự động theo diện tích căn hộ</h2>
+    <a href="{{ url_for('fees.categories') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
       <i class="bi bi-sliders me-1" aria-hidden="true"></i>Cấu hình đơn giá
     </a>
   </div>
@@ -48,7 +48,7 @@
       <div class="row g-3 align-items-end">
         <div class="col-6 col-md-2">
           <label class="form-label small fw-medium">Tháng <span class="text-danger">*</span></label>
-          <select name="month" class="form-select form-select-sm">
+          <select name="month" class="form-select form-select-sm bm-bright-input">
             {% for m in range(1, 13) %}
             <option value="{{ m }}" {% if sel_month == m %}selected{% endif %}>Tháng {{ "%02d"|format(m) }}</option>
             {% endfor %}
@@ -56,15 +56,15 @@
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small fw-medium">Năm <span class="text-danger">*</span></label>
-          <input type="number" name="year" value="{{ sel_year }}" min="2020" max="2100" class="form-control form-control-sm" required>
+          <input type="number" name="year" value="{{ sel_year }}" min="2020" max="2100" class="form-control form-control-sm bm-bright-input" required>
         </div>
         <div class="col-12 col-md-3">
           <label class="form-label small fw-medium">Hạn thanh toán <span class="text-danger">*</span></label>
-          <input type="date" name="due_date" value="{{ sel_due }}" class="form-control form-control-sm" required>
+          <input type="date" name="due_date" value="{{ sel_due }}" class="form-control form-control-sm bm-bright-input" required>
         </div>
         <div class="col-12 col-md-5">
           <label class="form-label small fw-medium d-block">Khoản phí bắt buộc áp dụng <span class="text-danger">*</span></label>
-          <div class="d-flex flex-wrap gap-3 p-2 border rounded bg-light small">
+          <div class="d-flex flex-wrap gap-3 p-2 border rounded-3 bg-light small">
             {% if open_mandatory %}
               {% for f in open_mandatory %}
               <div class="form-check mb-0">
@@ -82,11 +82,11 @@
         </div>
       </div>
       <div class="mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <button type="submit" class="btn btn-primary btn-sm" {% if not open_mandatory %}disabled{% endif %}>
+        <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3" {% if not open_mandatory %}disabled{% endif %}>
           <i class="bi bi-eye me-1" aria-hidden="true"></i>Tính phí &amp; Xem trước
         </button>
         <span class="text-muted small">
-          <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>Hệ thống tự động gợi ý kỳ kế tiếp chưa chốt ({{ "%02d"|format(sel_month) }}/{{ sel_year }}).
+          Gợi ý kỳ kế tiếp chưa chốt: <strong>{{ "%02d"|format(sel_month) }}/{{ sel_year }}</strong>
         </span>
       </div>
     </form>
@@ -173,17 +173,17 @@
 
 <!-- Danh sách các kỳ đã chốt -->
 <div class="card bm-card">
-  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
     <div class="d-flex align-items-center gap-2">
       <h3 class="h6 fw-bold mb-0">Các kỳ thu phí bắt buộc đã chốt ({{ period_rows|length }} kỳ)</h3>
       {% if overdue_period_count > 0 %}
-      <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis">
-        <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>{{ overdue_period_count }} kỳ quá hạn còn nợ
+      <span class="badge rounded-pill" style="background: #FFF1F2; color: #BE123C;">
+        {{ overdue_period_count }} kỳ quá hạn còn nợ
       </span>
       {% endif %}
     </div>
-    <a href="{{ url_for('fees.send_notifications') }}" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Nhật ký thông báo
+    <a href="{{ url_for('fees.send_notifications') }}" class="small fw-semibold text-decoration-none" style="color: var(--bm-primary);">
+      Nhật ký thông báo &rarr;
     </a>
   </div>
   <div class="card-body p-0">
@@ -205,58 +205,61 @@
           {% for row in period_rows %}
           {% set p = row.period %}
           <tr>
-            <td class="center-col ps-3 fw-bold">{{ p.display_name }}</td>
+            <td class="center-col ps-3 fw-bold text-dark">{{ p.display_name }}</td>
             <td class="center-col">
-              <div>{{ p.due_date|date_vn }}</div>
+              <div class="text-muted">{{ p.due_date|date_vn }}</div>
               {% if row.remaining == 0 %}
-                <span class="badge rounded-pill bg-success-subtle text-success-emphasis">Đã thu đủ</span>
+                <span class="badge rounded-pill fw-medium" style="background: #ECFDF5; color: #15803D;">Đã thu đủ</span>
               {% elif row.is_overdue %}
-                <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis">Quá hạn ({{ row.unpaid_hh }} hộ nợ)</span>
+                <span class="badge rounded-pill fw-medium" style="background: #FFF1F2; color: #BE123C;">Quá hạn ({{ row.unpaid_hh }} hộ nợ)</span>
               {% else %}
-                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis">Đang thu ({{ row.unpaid_hh }} hộ nợ)</span>
+                <span class="badge rounded-pill fw-medium" style="background: #EEF0FF; color: #4F5DE8;">Đang thu ({{ row.unpaid_hh }} hộ nợ)</span>
               {% endif %}
             </td>
             <td class="num-col">{{ row.household_count }}</td>
-            <td class="num-col fw-semibold">{{ row.expected|vnd }}</td>
+            <td class="num-col fw-semibold text-dark">{{ row.expected|vnd }}</td>
             <td class="num-col">
-              <div class="text-success fw-semibold">{{ row.collected|vnd }}</div>
-              <div class="{% if row.remaining > 0 %}text-danger{% else %}text-muted{% endif %} small">{{ row.remaining|vnd }}</div>
+              <div class="fw-semibold" style="color: #15803D;">{{ row.collected|vnd }}</div>
+              <div class="small" style="color: {% if row.remaining > 0 %}#BE123C{% else %}#6B7280{% endif %};">{{ row.remaining|vnd }}</div>
             </td>
             <td class="center-col" style="min-width: 150px;">
               <div class="d-flex justify-content-between small mb-1">
-                <span class="text-muted">Thu {{ row.pct }}%</span>
+                <span class="text-muted bm-tabular">Thu {{ row.pct }}%</span>
                 {% if row.batch_count > 0 %}
-                <span class="text-primary">{{ row.batch_count }} đợt TB</span>
+                <span style="color: var(--bm-primary);">{{ row.batch_count }} đợt TB</span>
                 {% else %}
                 <span class="text-muted">Chưa gửi TB</span>
                 {% endif %}
               </div>
-              <div class="progress" style="height: 6px;">
-                <div class="progress-bar {% if row.remaining == 0 %}bg-success{% elif row.is_overdue %}bg-danger{% else %}bg-primary{% endif %}"
-                     style="width: {{ row.pct }}%"></div>
+              <div class="progress" style="height: 5px; background: #E5E7EB;">
+                <div class="progress-bar"
+                     style="width: {{ row.pct }}%; background-color: {% if row.remaining == 0 %}#15803D{% elif row.is_overdue %}#BE123C{% else %}#4F5DE8{% endif %};"></div>
               </div>
             </td>
             <td class="center-col pe-3 text-nowrap">
-              {% if row.unpaid_hh > 0 %}
-              <button type="button"
-                      class="btn {% if row.is_overdue %}btn-danger{% else %}btn-outline-primary{% endif %} btn-sm js-quick-period-notif"
-                      data-period-id="{{ p.id }}"
-                      data-period-name="{{ p.display_name }}"
-                      data-has-prior-batch="{{ '1' if row.batch_count > 0 else '0' }}"
-                      data-is-overdue="{{ '1' if row.is_overdue else '0' }}"
-                      onclick="openQuickPeriodNotifFromBtn(this)">
-                <i class="bi bi-megaphone me-1" aria-hidden="true"></i>{{ 'Nhắc nợ' if row.batch_count > 0 else 'Gửi thông báo' }}
-              </button>
-              {% endif %}
-              {% if row.latest_batch %}
-              <a href="{{ url_for('fees.print_notices', batch_code=row.latest_batch, period_id=p.id) }}" target="_blank" class="btn btn-outline-secondary btn-sm" title="In phiếu báo phí đợt gần nhất">
-                <i class="bi bi-printer me-1" aria-hidden="true"></i>In phiếu
-              </a>
-              {% else %}
-              <a href="{{ url_for('fees.send_notifications', period_id=p.id) }}" class="btn btn-outline-secondary btn-sm">
-                Soạn chi tiết
-              </a>
-              {% endif %}
+              <div class="d-inline-flex align-items-center gap-1">
+                {% if row.unpaid_hh > 0 %}
+                <button type="button"
+                        class="bm-row-action-btn js-quick-period-notif"
+                        style="{% if row.is_overdue %}border-color: #FECDD3; color: #BE123C; background: #FFF1F2;{% endif %}"
+                        data-period-id="{{ p.id }}"
+                        data-period-name="{{ p.display_name }}"
+                        data-has-prior-batch="{{ '1' if row.batch_count > 0 else '0' }}"
+                        data-is-overdue="{{ '1' if row.is_overdue else '0' }}"
+                        onclick="openQuickPeriodNotifFromBtn(this)">
+                  <i class="bi bi-megaphone" aria-hidden="true"></i>{{ 'Nhắc nợ' if row.batch_count > 0 else 'Gửi thông báo' }}
+                </button>
+                {% endif %}
+                {% if row.latest_batch %}
+                <a href="{{ url_for('fees.print_notices', batch_code=row.latest_batch, period_id=p.id) }}" target="_blank" class="bm-row-action-btn" title="In phiếu báo phí đợt gần nhất">
+                  <i class="bi bi-printer" aria-hidden="true"></i>In phiếu
+                </a>
+                {% else %}
+                <a href="{{ url_for('fees.send_notifications', period_id=p.id) }}" class="bm-row-action-btn">
+                  Soạn chi tiết
+                </a>
+                {% endif %}
+              </div>
             </td>
           </tr>
           {% endfor %}

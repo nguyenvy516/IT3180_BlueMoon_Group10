@@ -28,72 +28,65 @@
 {% endif %}
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-  <div>
-    <h2 class="h5 fw-bold mb-1">Danh mục Khoản thu &amp; Quỹ vận động</h2>
-    <p class="text-muted small mb-0">Cấu hình đơn giá Phí bắt buộc theo diện tích (m²) và quản lý các đợt Đóng góp tự nguyện</p>
-  </div>
+  <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-toggle="collapse" data-bs-target="#feeGuideCollapse" aria-expanded="false">
+    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Hướng dẫn quy trình áp dụng
+  </button>
   <div class="d-flex flex-wrap gap-2">
-    <a href="{{ url_for('fees.billing_periods') }}" class="btn btn-outline-primary btn-sm">
+    <a href="{{ url_for('fees.billing_periods') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
       <i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>Lập kỳ phí bắt buộc
     </a>
-    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalAddFee">
+    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAddFee">
       <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm đợt đóng góp mới
     </button>
   </div>
 </div>
 
-<!-- Tổng quan nhanh -->
-<div class="row g-3 mb-4">
-  <div class="col-12 col-md-4">
-    {{ render_kpi_card(
-      "Tổng đơn giá phí bắt buộc",
-      (mandatory_total_rate|vnd) ~ " đ/m²",
-      subtitle=mandatory_open_count ~ " khoản phí đang áp dụng cho kỳ mới",
-      icon="bi-shield-check",
-      tone="primary"
-    ) }}
-  </div>
-  <div class="col-12 col-md-4">
-    {{ render_kpi_card(
-      "Đợt đóng góp đang mở",
-      open_voluntary_count ~ " quỹ",
-      subtitle="Hiển thị trực tiếp trên Cổng Cư dân",
-      icon="bi-heart-fill",
-      tone="success"
-    ) }}
-  </div>
-  <div class="col-12 col-md-4">
-    {{ render_kpi_card(
-      "Đợt đã đóng / hết hiệu lực",
-      closed_voluntary_count ~ " quỹ",
-      subtitle="Được lưu vết lịch sử, không xóa dữ liệu đã thu",
-      icon="bi-archive",
-      tone="secondary"
-    ) }}
+<!-- Hướng dẫn quy trình v1 (thu gọn mặc định để ưu tiên hiển thị bảng) -->
+<div class="collapse mb-3" id="feeGuideCollapse">
+  <div class="card bm-card bg-light small p-3 d-flex flex-row align-items-start gap-2">
+    <i class="bi bi-info-circle-fill mt-1" style="color: var(--bm-primary);" aria-hidden="true"></i>
+    <div>
+      <strong>Quy trình áp dụng:</strong>
+      (1) <em>Phí bắt buộc định kỳ</em> (Dịch vụ &amp; Quản lý) chỉ cập nhật đơn giá tại đây, sau đó vào mục
+      <a href="{{ url_for('fees.billing_periods') }}" class="fw-semibold text-decoration-none">Lập kỳ phí bắt buộc</a>
+      để tính phí theo m² và phát hành xuống từng căn hộ.
+      (2) <em>Đợt Đóng góp tự nguyện</em> khi tạo mới sẽ mở ngay trên Cổng Cư dân và tự động gửi thông báo tới các hộ.
+      Các loại phí bắt buộc theo tháng khác (tiền điện, tiền gửi xe...) sẽ được tích hợp tự động ở phiên bản v2.
+    </div>
   </div>
 </div>
 
-<!-- Hướng dẫn quy trình v1 -->
-<div class="alert alert-light border small d-flex align-items-start gap-2 mb-4">
-  <i class="bi bi-info-circle-fill text-primary mt-1" aria-hidden="true"></i>
-  <div>
-    <strong>Quy trình áp dụng:</strong>
-    (1) <em>Phí bắt buộc định kỳ</em> (Dịch vụ &amp; Quản lý) chỉ cập nhật đơn giá tại đây, sau đó vào mục
-    <a href="{{ url_for('fees.billing_periods') }}" class="fw-semibold text-decoration-none">Lập kỳ phí bắt buộc</a>
-    để tính phí theo m² và phát hành xuống từng căn hộ.
-    (2) <em>Đợt Đóng góp tự nguyện</em> khi tạo mới sẽ mở ngay trên Cổng Cư dân và tự động gửi thông báo tới các hộ.
-    Các loại phí bắt buộc theo tháng khác (tiền điện, tiền gửi xe...) sẽ được tích hợp tự động ở phiên bản v2.
+<!-- Tổng quan nhanh (Minimalist Mercury KPI) -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-md-4">
+    <div class="bm-kpi-minimal">
+      <div class="bm-kpi-minimal-label">Tổng đơn giá phí bắt buộc</div>
+      <div class="bm-kpi-minimal-value">{{ mandatory_total_rate|vnd }} <span class="fs-6 fw-normal text-muted">đ/m²</span></div>
+      <div class="bm-kpi-minimal-sub">{{ mandatory_open_count }} khoản phí đang áp dụng cho kỳ mới</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4">
+    <div class="bm-kpi-minimal">
+      <div class="bm-kpi-minimal-label">Đợt đóng góp đang mở</div>
+      <div class="bm-kpi-minimal-value" style="color: #15803D;">{{ open_voluntary_count }} <span class="fs-6 fw-normal text-muted">quỹ</span></div>
+      <div class="bm-kpi-minimal-sub">Hiển thị trực tiếp trên Cổng Cư dân</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4">
+    <div class="bm-kpi-minimal">
+      <div class="bm-kpi-minimal-label">Đợt đã đóng / hết hiệu lực</div>
+      <div class="bm-kpi-minimal-value text-secondary">{{ closed_voluntary_count }} <span class="fs-6 fw-normal text-muted">quỹ</span></div>
+      <div class="bm-kpi-minimal-sub">Lưu vết lịch sử, không xóa dữ liệu đã thu</div>
+    </div>
   </div>
 </div>
 
 <!-- Nhóm 1: Phí bắt buộc -->
 <div class="card bm-card mb-4">
-  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <h3 class="h6 fw-bold mb-0 text-primary">
-      <i class="bi bi-shield-check me-2" aria-hidden="true"></i>Nhóm Phí bắt buộc định kỳ (VNĐ/m²/tháng)
-    </h3>
-    <a href="{{ url_for('fees.billing_periods') }}" class="btn btn-outline-primary btn-sm">
-      <i class="bi bi-calculator me-1" aria-hidden="true"></i>Lập kỳ thu phí
+  <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <h3 class="h6 fw-bold mb-0">Nhóm Phí bắt buộc định kỳ <span class="fw-normal text-muted small">(VNĐ/m²/tháng)</span></h3>
+    <a href="{{ url_for('fees.billing_periods') }}" class="small fw-semibold text-decoration-none" style="color: var(--bm-primary);">
+      Lập kỳ thu phí &rarr;
     </a>
   </div>
   <div class="card-body p-0">
@@ -102,9 +95,8 @@
       <table class="table table-hover align-middle mb-0 small">
         <thead>
           <tr>
-            <th class="text-col ps-3">Mã khoản thu</th>
-            <th class="text-col">Tên khoản phí</th>
-            <th class="num-col">Đơn giá (VNĐ/m²/tháng)</th>
+            <th class="text-col ps-3">Khoản phí &amp; Mã</th>
+            <th class="num-col">Đơn giá (VNĐ/m²)</th>
             <th class="center-col">Thời gian hiệu lực</th>
             <th class="text-col">Trạng thái</th>
             <th class="text-col">Mô tả</th>
@@ -114,10 +106,12 @@
         <tbody>
           {% for f in mandatory_fees %}
           <tr>
-            <td class="text-col ps-3"><code>{{ f.code }}</code></td>
-            <td class="text-col fw-semibold">{{ f.name }}</td>
+            <td class="text-col ps-3">
+              <div class="fw-semibold text-dark">{{ f.name }}</div>
+              <code class="text-muted" style="font-size: 0.72rem;">{{ f.code }}</code>
+            </td>
             <td class="num-col fw-bold text-dark">{{ f.unit_price|vnd }}</td>
-            <td class="center-col">{{ f.start_date|date_vn }} – {{ f.end_date|date_vn }}</td>
+            <td class="center-col text-muted">{{ f.start_date|date_vn }} – {{ f.end_date|date_vn }}</td>
             <td class="text-col">
               {% if f.status == 'OPEN' and not f.is_effective_open %}
                 <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Hết hiệu lực</span>
@@ -127,15 +121,30 @@
             </td>
             <td class="text-col text-muted">{{ f.description or '—' }}</td>
             <td class="center-col pe-3 text-nowrap">
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditFee{{ f.id }}">Cập nhật</button>
-              <form method="post" action="{{ url_for('fees.delete_category', fee_id=f.id) }}" class="d-inline"
-                    data-confirm-title="Xác nhận xóa khoản thu"
-                    data-confirm-message="Bạn có chắc chắn muốn xóa khoản thu '{{ f.name }}'?"
-                    data-confirm-btn="Xóa"
-                    data-confirm-variant="danger">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-outline-danger btn-sm">Xóa</button>
-              </form>
+              <div class="d-inline-flex align-items-center gap-1">
+                <button type="button" class="bm-row-action-btn" data-bs-toggle="modal" data-bs-target="#modalEditFee{{ f.id }}">
+                  Cập nhật
+                </button>
+                <div class="dropdown">
+                  <button type="button" class="bm-row-more-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Thao tác khác cho {{ f.name }}">
+                    <i class="bi bi-three-dots-vertical"></i>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end shadow-sm border" style="border-radius: 10px; font-size: 0.82rem;">
+                    <li>
+                      <form method="post" action="{{ url_for('fees.delete_category', fee_id=f.id) }}"
+                            data-confirm-title="Xác nhận xóa khoản thu"
+                            data-confirm-message="Bạn có chắc chắn muốn xóa khoản thu '{{ f.name }}'?"
+                            data-confirm-btn="Xóa"
+                            data-confirm-variant="danger">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="dropdown-item py-2 text-danger">
+                          <i class="bi bi-trash me-2"></i>Xóa khoản thu
+                        </button>
+                      </form>
+                    </li>
+                  </ul>
+                </div>
+              </div>
             </td>
           </tr>
           {% endfor %}
@@ -150,11 +159,9 @@
 
 <!-- Nhóm 2: Đóng góp tự nguyện -->
 <div class="card bm-card">
-  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <h3 class="h6 fw-bold mb-0 text-success">
-      <i class="bi bi-heart me-2" aria-hidden="true"></i>Nhóm Đợt vận động Đóng góp tự nguyện
-    </h3>
-    <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#modalAddFee">
+  <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <h3 class="h6 fw-bold mb-0">Nhóm Đợt vận động Đóng góp tự nguyện</h3>
+    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAddFee">
       <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Mở đợt mới
     </button>
   </div>
@@ -164,8 +171,7 @@
       <table class="table table-hover align-middle mb-0 small">
         <thead>
           <tr>
-            <th class="text-col ps-3">Mã quỹ</th>
-            <th class="text-col">Tên quỹ / Đợt vận động</th>
+            <th class="text-col ps-3">Tên quỹ &amp; Mã</th>
             <th class="num-col">Mức gợi ý (VNĐ)</th>
             <th class="center-col">Thời gian tiếp nhận</th>
             <th class="text-col">Trạng thái</th>
@@ -176,10 +182,12 @@
         <tbody>
           {% for f in voluntary_fees %}
           <tr>
-            <td class="text-col ps-3"><code>{{ f.code }}</code></td>
-            <td class="text-col fw-semibold">{{ f.name }}</td>
+            <td class="text-col ps-3">
+              <div class="fw-semibold text-dark">{{ f.name }}</div>
+              <code class="text-muted" style="font-size: 0.72rem;">{{ f.code }}</code>
+            </td>
             <td class="num-col">{{ f.suggested_amount|vnd if f.suggested_amount else 'Tùy tâm' }}</td>
-            <td class="center-col">{{ f.start_date|date_vn }} – {{ f.end_date|date_vn }}</td>
+            <td class="center-col text-muted">{{ f.start_date|date_vn }} – {{ f.end_date|date_vn }}</td>
             <td class="text-col">
               {% if f.status == 'OPEN' and not f.is_effective_open %}
                 <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Hết hiệu lực</span>
@@ -189,25 +197,48 @@
             </td>
             <td class="text-col text-muted">{{ f.description or '—' }}</td>
             <td class="center-col pe-3 text-nowrap">
-              {% if f.is_effective_open %}
-              <button type="button"
-                      class="btn btn-outline-primary btn-sm js-quick-vol-notif"
-                      data-fee-id="{{ f.id }}"
-                      data-fee-name="{{ f.name }}"
-                      data-max-end="{{ f.end_date.isoformat() }}"
-                      onclick="openQuickVolNotifFromBtn(this)">
-                <i class="bi bi-megaphone me-1" aria-hidden="true"></i>Gửi nhắc
-              </button>
-              {% endif %}
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditFee{{ f.id }}">Cập nhật</button>
-              <form method="post" action="{{ url_for('fees.delete_category', fee_id=f.id) }}" class="d-inline"
-                    data-confirm-title="Xác nhận xóa quỹ đóng góp"
-                    data-confirm-message="Bạn có chắc chắn muốn xóa '{{ f.name }}'?"
-                    data-confirm-btn="Xóa"
-                    data-confirm-variant="danger">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-outline-danger btn-sm">Xóa</button>
-              </form>
+              <div class="d-inline-flex align-items-center gap-1">
+                {% if f.is_effective_open %}
+                <button type="button"
+                        class="bm-row-action-btn js-quick-vol-notif"
+                        data-fee-id="{{ f.id }}"
+                        data-fee-name="{{ f.name }}"
+                        data-max-end="{{ f.end_date.isoformat() }}"
+                        onclick="openQuickVolNotifFromBtn(this)">
+                  <i class="bi bi-megaphone" aria-hidden="true"></i>Gửi nhắc
+                </button>
+                {% else %}
+                <button type="button" class="bm-row-action-btn" data-bs-toggle="modal" data-bs-target="#modalEditFee{{ f.id }}">
+                  Cập nhật
+                </button>
+                {% endif %}
+                <div class="dropdown">
+                  <button type="button" class="bm-row-more-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Thao tác khác cho {{ f.name }}">
+                    <i class="bi bi-three-dots-vertical"></i>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end shadow-sm border" style="border-radius: 10px; font-size: 0.82rem;">
+                    {% if f.is_effective_open %}
+                    <li>
+                      <button type="button" class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalEditFee{{ f.id }}">
+                        <i class="bi bi-pencil me-2 text-muted"></i>Cập nhật quỹ
+                      </button>
+                    </li>
+                    {% endif %}
+                    <li>
+                      <form method="post" action="{{ url_for('fees.delete_category', fee_id=f.id) }}"
+                            data-confirm-title="Xác nhận xóa quỹ đóng góp"
+                            data-confirm-message="Bạn có chắc chắn muốn xóa '{{ f.name }}'?"
+                            data-confirm-btn="Xóa"
+                            data-confirm-variant="danger">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="dropdown-item py-2 text-danger">
+                          <i class="bi bi-trash me-2"></i>Xóa quỹ
+                        </button>
+                      </form>
+                    </li>
+                  </ul>
+                </div>
+              </div>
             </td>
           </tr>
           {% endfor %}
