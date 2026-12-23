@@ -2,12 +2,12 @@
 
 {% macro render_kpi_card(title, value, subtitle="", icon="bi-bar-chart", tone="primary", href=None, progress=None, progress_label=None) %}
 {% set tone_map = {
-  'primary': {'bg': '#EEF0FF', 'fg': '#4F5DE8', 'bar': '#4F5DE8'},
-  'success': {'bg': '#ECFDF5', 'fg': '#15803D', 'bar': '#15803D'},
-  'danger':  {'bg': '#FFF1F2', 'fg': '#BE123C', 'bar': '#BE123C'},
-  'warning': {'bg': '#EEF0FF', 'fg': '#4F5DE8', 'bar': '#4F5DE8'},
-  'info':    {'bg': '#F3F4F6', 'fg': '#374151', 'bar': '#4F5DE8'},
-  'secondary': {'bg': '#F3F4F6', 'fg': '#4B5563', 'bar': '#6B7280'}
+  'primary': {'bg': 'var(--bm-primary-soft)', 'fg': 'var(--bm-primary)', 'bar': 'var(--bm-primary)'},
+  'success': {'bg': 'var(--bm-green-soft)', 'fg': 'var(--bm-green)', 'bar': 'var(--bm-green)'},
+  'danger':  {'bg': 'var(--bm-red-soft)', 'fg': 'var(--bm-red)', 'bar': 'var(--bm-red)'},
+  'warning': {'bg': 'var(--bm-warning-soft)', 'fg': 'var(--bm-warning)', 'bar': 'var(--bm-warning)'},
+  'info':    {'bg': 'var(--bm-neutral-soft)', 'fg': 'var(--bm-ink-2)', 'bar': 'var(--bm-primary)'},
+  'secondary': {'bg': 'var(--bm-neutral-soft)', 'fg': 'var(--bm-ink-2)', 'bar': 'var(--bm-muted)'}
 } %}
 {% set t = tone_map.get(tone, tone_map['primary']) %}
 <div class="card bm-card h-100">

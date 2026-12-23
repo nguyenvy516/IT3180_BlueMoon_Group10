@@ -12,7 +12,9 @@
       Bảng điều hành <span class="bm-moon-highlight">BlueMoon</span>
     </h2>
     <div class="d-flex flex-wrap gap-2">
-      <a href="{{ url_for('payments.reconcile_mandatory') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+      <a href="{{ url_for('payments.reconcile_mandatory') }}"
+         class="btn btn-sm rounded-pill px-3 {% if stats.pending_payments > 0 %}btn-outline-danger fw-semibold{% else %}btn-outline-secondary{% endif %}"
+         {% if stats.pending_payments > 0 %}aria-label="Đối soát, {{ stats.pending_payments }} giao dịch đang chờ"{% endif %}>
         Đối soát ({{ stats.pending_payments }})
       </a>
       <a href="{{ url_for('fees.billing_periods') }}" class="btn btn-primary btn-sm rounded-pill px-3">
@@ -28,11 +30,11 @@
       <div class="bm-kpi-minimal">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <span class="bm-kpi-minimal-label mb-0">Thực thu kỳ {{ period_label }}</span>
-          <span class="small fw-semibold bm-tabular" style="color: #15803D;">{{ stats.collection_rate|pct }}</span>
+          <span class="small fw-semibold bm-tabular text-success">{{ stats.collection_rate|pct }}</span>
         </div>
         <div class="bm-kpi-minimal-value">{{ stats.latest_collected|vnd }} đ</div>
-        <div class="progress mt-2" style="height: 4px; background: #E5E7EB;">
-          <div class="progress-bar" style="width: {{ [0, [100, stats.collection_rate|float]|min]|max }}%; background: #15803D;"></div>
+        <div class="progress mt-2" style="height: 4px; background: var(--bm-border);">
+          <div class="progress-bar bg-success" style="width: {{ [0, [100, stats.collection_rate|float]|min]|max }}%;"></div>
         </div>
         <div class="bm-kpi-minimal-sub text-truncate">
           Phải thu: {{ stats.latest_expected|vnd }} đ &middot; Nợ: {{ stats.latest_debt|vnd }} đ
@@ -60,9 +62,9 @@
     </div>
 
     <div class="col-6 col-xl-3">
-      <div class="bm-kpi-minimal" style="{% if stats.pending_payments > 0 %}border-color: #C7D2FE; background: #FAFBFF;{% endif %}">
+      <div class="bm-kpi-minimal{% if stats.pending_payments > 0 %} bm-kpi-attention{% endif %}">
         <div class="bm-kpi-minimal-label">Chờ BQT đối soát</div>
-        <div class="bm-kpi-minimal-value" style="color: {% if stats.pending_payments > 0 %}var(--bm-primary){% else %}#15803D{% endif %};">
+        <div class="bm-kpi-minimal-value {% if stats.pending_payments > 0 %}text-danger fw-bold{% else %}text-success{% endif %}">
           {{ stats.pending_payments }} <span class="fs-6 fw-normal text-muted">giao dịch</span>
         </div>
         <div class="bm-kpi-minimal-sub">{% if stats.pending_payments > 0 %}Bấm để mở đối soát &rarr;{% else %}Đã xử lý hết giao dịch{% endif %}</div>
@@ -120,10 +122,10 @@
 
         <!-- Compact Legend (Top-Left beside rail) -->
         <div class="bm-diorama-legend">
-          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#16a34a;"></span>Xong</span>
-          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#4f5de8;"></span>Chờ duyệt</span>
-          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#e11d48;"></span>Còn nợ</span>
-          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:#94a3b8;"></span>Trống</span>
+          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle bg-success" style="width:7px;height:7px;"></span>Xong</span>
+          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle bg-warning" style="width:7px;height:7px;"></span>Chờ duyệt</span>
+          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle bg-danger" style="width:7px;height:7px;"></span>Còn nợ</span>
+          <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:7px;height:7px;background:var(--bm-muted);"></span>Trống</span>
         </div>
 
         <!-- Camera Controls (Top-Right) -->
@@ -239,41 +241,41 @@
 
             <div class="progress-stacked mb-3" style="height: 8px;" role="img" aria-label="Phân bố trạng thái công nợ của {{ bd.total }} hộ gia đình">
               <div class="progress" style="width: {{ bd.paid.pct }}%">
-                <div class="progress-bar" style="background-color: #15803D;"></div>
+                <div class="progress-bar bg-success"></div>
               </div>
               <div class="progress" style="width: {{ bd.pending.pct }}%">
-                <div class="progress-bar" style="background-color: #4F5DE8;"></div>
+                <div class="progress-bar bg-warning"></div>
               </div>
               <div class="progress" style="width: {{ bd.partial.pct }}%">
-                <div class="progress-bar" style="background-color: #9CA3AF;"></div>
+                <div class="progress-bar" style="background-color: var(--bm-muted);"></div>
               </div>
               <div class="progress" style="width: {{ bd.unpaid.pct }}%">
-                <div class="progress-bar" style="background-color: #BE123C;"></div>
+                <div class="progress-bar bg-danger"></div>
               </div>
             </div>
 
             <div class="row g-2 small">
               <div class="col-6">
                 <div class="d-flex align-items-center justify-content-between gap-1 p-2 rounded-3 bg-light">
-                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:8px;height:8px;background:#15803D;"></span>Hoàn thành</span>
+                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle bg-success" style="width:8px;height:8px;"></span>Hoàn thành</span>
                   <span class="bm-tabular text-nowrap"><strong class="text-dark">{{ bd.paid.count }}</strong> <span class="text-muted">({{ bd.paid.pct|pct }})</span></span>
                 </div>
               </div>
               <div class="col-6">
                 <div class="d-flex align-items-center justify-content-between gap-1 p-2 rounded-3 bg-light">
-                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:8px;height:8px;background:#4F5DE8;"></span>Chờ duyệt</span>
+                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle bg-warning" style="width:8px;height:8px;"></span>Chờ duyệt</span>
                   <span class="bm-tabular text-nowrap"><strong class="text-dark">{{ bd.pending.count }}</strong> <span class="text-muted">({{ bd.pending.pct|pct }})</span></span>
                 </div>
               </div>
               <div class="col-6">
                 <div class="d-flex align-items-center justify-content-between gap-1 p-2 rounded-3 bg-light">
-                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:8px;height:8px;background:#9CA3AF;"></span>Đóng 1 phần</span>
+                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:8px;height:8px;background:var(--bm-muted);"></span>Đóng 1 phần</span>
                   <span class="bm-tabular text-nowrap"><strong class="text-dark">{{ bd.partial.count }}</strong> <span class="text-muted">({{ bd.partial.pct|pct }})</span></span>
                 </div>
               </div>
               <div class="col-6">
                 <div class="d-flex align-items-center justify-content-between gap-1 p-2 rounded-3 bg-light">
-                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle" style="width:8px;height:8px;background:#BE123C;"></span>Chưa đóng</span>
+                  <span class="d-inline-flex align-items-center gap-1"><span class="rounded-circle bg-danger" style="width:8px;height:8px;"></span>Chưa đóng</span>
                   <span class="bm-tabular text-nowrap"><strong class="text-dark">{{ bd.unpaid.count }}</strong> <span class="text-muted">({{ bd.unpaid.pct|pct }})</span></span>
                 </div>
               </div>
@@ -318,7 +320,7 @@
     <div class="col-6 col-xl-3">
       <div class="bm-kpi-minimal">
         <div class="bm-kpi-minimal-label">Công nợ phí bắt buộc</div>
-        <div class="bm-kpi-minimal-value" style="color: {% if stats.total_debt > 0 %}#BE123C{% else %}#15803D{% endif %};">{{ stats.total_debt|vnd }} đ</div>
+        <div class="bm-kpi-minimal-value {% if stats.total_debt > 0 %}text-danger{% else %}text-success{% endif %}">{{ stats.total_debt|vnd }} đ</div>
         <div class="bm-kpi-minimal-sub">Dư nợ chưa xác nhận</div>
         <a href="{{ url_for('payments.obligations') }}" class="stretched-link" aria-label="Xem công nợ"></a>
       </div>
@@ -326,7 +328,7 @@
     <div class="col-6 col-xl-3">
       <div class="bm-kpi-minimal">
         <div class="bm-kpi-minimal-label">Chờ BQT xác nhận</div>
-        <div class="bm-kpi-minimal-value" style="color: var(--bm-primary);">{{ stats.pending_amount|vnd }} đ</div>
+        <div class="bm-kpi-minimal-value text-warning">{{ stats.pending_amount|vnd }} đ</div>
         <div class="bm-kpi-minimal-sub">Giao dịch trực tuyến đã gửi</div>
         <a href="{{ url_for('payments.history') }}" class="stretched-link" aria-label="Xem lịch sử đóng tiền"></a>
       </div>
@@ -334,7 +336,7 @@
     <div class="col-6 col-xl-3">
       <div class="bm-kpi-minimal">
         <div class="bm-kpi-minimal-label">Thông báo chưa đọc</div>
-        <div class="bm-kpi-minimal-value">{{ unread_notif_count }}</div>
+        <div class="bm-kpi-minimal-value {% if unread_notif_count > 0 %}text-danger{% endif %}">{{ unread_notif_count }}</div>
         <div class="bm-kpi-minimal-sub">Bấm để xem thông báo</div>
         <a href="{{ url_for('payments.notifications') }}" class="stretched-link" aria-label="Xem thông báo thu phí"></a>
       </div>

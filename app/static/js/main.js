@@ -288,9 +288,34 @@
     const wraps = Array.from(document.querySelectorAll(".bm-dd-wrap"));
     if (!wraps.length) return;
 
+    function positionPanel(wrap) {
+      const trigger = wrap.querySelector(".bm-dd-trigger");
+      const panel = wrap.querySelector(".bm-dd-panel");
+      if (!trigger || !panel || window.innerWidth < 992) return;
+
+      const triggerRect = trigger.getBoundingClientRect();
+      const maxLeft = window.innerWidth - panel.offsetWidth - 8;
+      panel.style.left = Math.max(8, Math.min(triggerRect.left, maxLeft)) + "px";
+      panel.style.top = triggerRect.bottom + "px";
+    }
+
+    function repositionVisiblePanels() {
+      wraps.forEach(function (wrap) {
+        if (wrap.matches(":hover, :focus-within") || wrap.classList.contains("is-open")) {
+          positionPanel(wrap);
+        }
+      });
+    }
+
     wraps.forEach(function (wrap) {
       const trigger = wrap.querySelector(".bm-dd-trigger");
       if (!trigger) return;
+      wrap.addEventListener("pointerenter", function () {
+        positionPanel(wrap);
+      });
+      wrap.addEventListener("focusin", function () {
+        positionPanel(wrap);
+      });
       trigger.addEventListener("click", function (e) {
         e.stopPropagation();
         const isOpen = wrap.classList.contains("is-open");
@@ -302,9 +327,13 @@
         if (!isOpen) {
           wrap.classList.add("is-open");
           trigger.setAttribute("aria-expanded", "true");
+          positionPanel(wrap);
         }
       });
     });
+
+    window.addEventListener("resize", repositionVisiblePanels);
+    window.addEventListener("scroll", repositionVisiblePanels, true);
 
     document.addEventListener("click", function () {
       wraps.forEach(function (w) {

@@ -73,6 +73,7 @@ _ALL_MANDATORY_SUBTYPES = (
     FEE_SUBTYPE_WATER,
     FEE_SUBTYPE_INTERNET,
 )
+_DUE_SOON_DAYS = 3
 _BATCHES_PER_PAGE = 10
 
 
@@ -810,14 +811,22 @@ def billing_periods():
 
     period_rows = []
     overdue_period_count = 0
+    due_soon_period_count = 0
     for p in periods:
         exp = sum(inv.total_amount for inv in p.invoices)
         col = sum(inv.paid_amount for inv in p.invoices)
         rem = max(0, exp - col)
         unpaid_hh = sum(1 for inv in p.invoices if inv.remaining_debt > 0)
         is_overdue = bool(p.due_date and p.due_date < today and rem > 0)
+        is_due_soon = bool(
+            p.due_date
+            and today <= p.due_date <= today + timedelta(days=_DUE_SOON_DAYS)
+            and rem > 0
+        )
         if is_overdue:
             overdue_period_count += 1
+        if is_due_soon:
+            due_soon_period_count += 1
         pct = round((col * 100.0 / exp), 1) if exp > 0 else 100.0
         nmeta = notif_meta_by_period.get(p.id, {})
         period_rows.append(
@@ -830,6 +839,7 @@ def billing_periods():
                 "household_count": len(p.invoices),
                 "unpaid_hh": unpaid_hh,
                 "is_overdue": is_overdue,
+                "is_due_soon": is_due_soon,
                 "batch_count": len(nmeta.get("batches", set())),
                 "latest_batch": nmeta.get("latest_batch"),
                 "read_count": nmeta.get("read_count", 0),
@@ -874,6 +884,7 @@ def billing_periods():
         periods=periods,
         period_rows=period_rows,
         overdue_period_count=overdue_period_count,
+        due_soon_period_count=due_soon_period_count,
         preview=preview,
         sel_month=sel_month,
         sel_year=sel_year,

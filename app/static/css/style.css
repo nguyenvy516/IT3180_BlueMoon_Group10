@@ -15,10 +15,38 @@
   --bm-primary: #4F5DE8;
   --bm-primary-hover: #3F4DD4;
   --bm-primary-soft: #EEF0FF;
+  --bm-primary-border: #C7D2FE;
   --bm-green: #15803D;
   --bm-green-soft: #ECFDF5;
   --bm-red: #BE123C;
   --bm-red-soft: #FFF1F2;
+  --bm-red-border: #FECDD3;
+  --bm-warning: #B45309;
+  --bm-warning-soft: #FEF3C7;
+  --bm-info: #0369A1;
+  --bm-info-soft: #E0F2FE;
+  --bm-neutral-soft: #F3F4F6;
+
+  --bs-primary: var(--bm-primary);
+  --bs-primary-rgb: 79, 93, 232;
+  --bs-primary-bg-subtle: var(--bm-primary-soft);
+  --bs-primary-text-emphasis: var(--bm-primary-hover);
+  --bs-success: var(--bm-green);
+  --bs-success-rgb: 21, 128, 61;
+  --bs-success-bg-subtle: var(--bm-green-soft);
+  --bs-success-text-emphasis: var(--bm-green);
+  --bs-danger: var(--bm-red);
+  --bs-danger-rgb: 190, 18, 60;
+  --bs-danger-bg-subtle: var(--bm-red-soft);
+  --bs-danger-text-emphasis: var(--bm-red);
+  --bs-warning: var(--bm-warning);
+  --bs-warning-rgb: 180, 83, 9;
+  --bs-warning-bg-subtle: var(--bm-warning-soft);
+  --bs-warning-text-emphasis: #92400E;
+  --bs-info: var(--bm-info);
+  --bs-info-rgb: 3, 105, 161;
+  --bs-info-bg-subtle: var(--bm-info-soft);
+  --bs-info-text-emphasis: #075985;
   --bm-radius: 14px;
   --bm-max-w: 1366px;
   --bm-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -419,8 +447,8 @@ textarea:focus-visible,
   border-radius: 999px;
   font-size: 0.71rem;
   font-weight: 700;
-  background: #E0E7FF;
-  color: #3730A3;
+  background: var(--bm-primary-soft);
+  color: var(--bm-primary-hover);
   line-height: 1;
 }
 
@@ -434,8 +462,8 @@ textarea:focus-visible,
   border-radius: 999px;
   font-size: 0.71rem;
   font-weight: 700;
-  background: #FFE4E6;
-  color: #BE123C;
+  background: var(--bm-red-soft);
+  color: var(--bm-red);
   line-height: 1;
 }
 
@@ -560,6 +588,39 @@ textarea:focus-visible,
   }
 }
 
+@media (min-width: 992px) {
+  .bm-dd-panel {
+    position: fixed;
+    top: 0;
+    left: 0;
+  }
+
+  .bm-header-inner > .d-flex:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .bm-header-inner > .d-flex:first-child > nav {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .bm-header-inner > .d-flex:first-child > nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bm-topnav {
+    width: max-content;
+  }
+
+  .bm-header-inner > .d-flex:last-child {
+    flex: 0 0 auto;
+  }
+}
+
 .bm-subbar {
   display: flex;
   flex-wrap: wrap;
@@ -588,6 +649,11 @@ textarea:focus-visible,
   box-shadow: 0 4px 16px rgba(18, 27, 54, 0.035);
   transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
   height: 100%;
+}
+
+.bm-kpi-attention {
+  border-color: var(--bm-red-border);
+  background: var(--bm-red-soft);
 }
 
 .bm-kpi-minimal:hover {
@@ -813,6 +879,20 @@ textarea:focus-visible,
   border-color: #C7D2FE;
   background: var(--bm-primary-soft);
   color: var(--bm-primary);
+}
+
+.bm-row-action-btn.bm-row-action-danger,
+.bm-row-action-btn.bm-row-action-danger:hover {
+  border-color: var(--bm-red-border);
+  background: var(--bm-red-soft);
+  color: var(--bm-red);
+}
+
+.bm-row-action-btn.bm-row-action-warning,
+.bm-row-action-btn.bm-row-action-warning:hover {
+  border-color: var(--bm-warning);
+  background: var(--bm-warning-soft);
+  color: var(--bm-warning);
 }
 
 .bm-row-more-btn {
@@ -1230,6 +1310,14 @@ textarea:focus-visible,
   pointer-events: auto;
 }
 
+.bm-hero-image-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  transition: transform 0.3s ease;
+}
+
 .bm-hero-slide img {
   position: absolute;
   inset: 0;
@@ -1250,6 +1338,7 @@ textarea:focus-visible,
   position: absolute;
   inset: 0;
   z-index: 1;
+  pointer-events: none;
   background: linear-gradient(
     180deg,
     rgba(11, 19, 43, 0.06) 0%,
@@ -1474,6 +1563,7 @@ textarea:focus-visible,
 .bm-story-frame {
   border-radius: 22px;
   padding: 8px;
+  overflow: hidden;
   background: #FFFFFF;
   border: 1px solid rgba(226, 232, 240, 0.9);
   box-shadow: 0 20px 46px rgba(15, 23, 42, 0.1);
@@ -1485,6 +1575,16 @@ textarea:focus-visible,
   object-fit: cover;
   display: block;
   border-radius: 15px;
+  transition: transform 0.3s ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .bm-hero-slide.is-active:hover .bm-hero-image-wrap,
+  .bm-story-frame:hover img,
+  .bm-blueprint-card:hover img,
+  .bm-lightbox-img:hover {
+    transform: scale(1.025);
+  }
 }
 
 /* Panoramic Footer with Single Sleek Liquid Glass Dock */
@@ -1985,6 +2085,7 @@ textarea:focus-visible,
   width: 100%;
   height: auto;
   border-radius: 12px;
+  transition: transform 0.3s ease;
 }
 
 .bm-blueprint-zoom-pill {
@@ -2016,7 +2117,7 @@ textarea:focus-visible,
   width: 100%;
   height: auto;
   border-radius: 10px;
-  transition: width 0.22s ease;
+  transition: width 0.22s ease, transform 0.3s ease;
 }
 
 .bm-lightbox-img.is-zoomed {

@@ -68,7 +68,12 @@
             <td class="num-col text-success">{{ inv.paid_amount|vnd }}</td>
             <td class="num-col text-warning">{{ inv.pending_amount|vnd }}</td>
             <td class="num-col fw-bold {% if inv.remaining_debt > 0 %}text-danger{% endif %}">{{ inv.remaining_debt|vnd }}</td>
-            <td class="center-col">{{ inv.due_date|date_vn }}</td>
+            <td class="center-col">
+              <div>{{ inv.due_date|date_vn }}</div>
+              {% if inv.remaining_debt > 0 and today and inv.due_date < today %}
+                <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis">Quá hạn</span>
+              {% endif %}
+            </td>
             <td class="text-col">{{ render_status_badge(inv.status) }}</td>
             <td class="center-col pe-3">
               <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalInv{{ inv.id }}">Chi tiết</button>
@@ -123,7 +128,7 @@
             </td>
             <td class="center-col pe-3">
               {% if c.is_effective_open %}
-              <a href="{{ url_for('payments.contribute_voluntary', fee_type_id=c.id) }}" class="btn btn-success btn-sm">Ủng hộ ngay</a>
+              <a href="{{ url_for('payments.contribute_voluntary', fee_type_id=c.id) }}" class="btn btn-primary btn-sm">Ủng hộ ngay</a>
               {% else %}
               <span class="text-muted">—</span>
               {% endif %}

@@ -13,6 +13,7 @@ Hệ thống đã hoàn thiện **22 Use Case v1.0 (`UC01`–`UC22`)** và tích
 
 - **Backend:** Python 3.11+ · `Flask` · `Flask-SQLAlchemy` · `bcrypt` (cost ≥ 10) · `Flask-Limiter` · `openpyxl` · `python-dotenv`
 - **Database:** SQLite (`instance/bluemoon.db`), tự động bật `PRAGMA foreign_keys=ON` và `PRAGMA journal_mode=WAL` trên mọi kết nối
+- **Lược đồ SQLite cũ:** Khi khởi động, ứng dụng tự bổ sung các cột v2 còn thiếu trong `fee_types` và `invoice_items`; dữ liệu hóa đơn hiện có được giữ nguyên.
 - **Frontend:** Jinja2 Templates · Bootstrap 5.3.3 (CDN) · Bootstrap Icons (CDN) · Chart.js 4.4 (CDN) · Google Fonts `Be Vietnam Pro` · Vanilla JavaScript (`app/static/js/main.js`)
 - **In phiếu / Báo cáo:** CSS `@media print` tối ưu tiếng Việt (`BlueMoon.printReport()`) và xuất Excel `.xlsx` qua `openpyxl` (`create_styled_workbook`)
 - **VietQR:** Sinh URL mã QR động chuẩn `img.vietqr.io` qua `build_vietqr_url()`

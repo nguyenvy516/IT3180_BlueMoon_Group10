@@ -23,6 +23,7 @@ from sqlalchemy.orm import selectinload
 
 from app.config import Config
 from app.decorators import login_required
+from app.schema_migrations import migrate_legacy_sqlite_schema
 from app.models import (
     APT_OCCUPIED,
     APT_VACANT,
@@ -593,6 +594,8 @@ def create_app(config_class=Config) -> Flask:
     limiter.init_app(app)
 
     _register_sqlite_pragmas(app)
+    with app.app_context():
+        migrate_legacy_sqlite_schema(db.engine)
     _register_jinja_filters(app)
     _register_request_hooks(app)
     _register_error_handlers(app)

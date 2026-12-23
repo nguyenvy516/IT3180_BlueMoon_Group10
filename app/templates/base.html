@@ -212,7 +212,7 @@
                   <i class="bi bi-cash-coin" aria-hidden="true"></i>
                   <span>Thu &amp; Đối soát</span>
                   {% if nav_total_pending > 0 %}
-                  <span class="bm-badge-indigo" aria-label="{{ nav_total_pending }} giao dịch chờ đối soát">{{ nav_total_pending }}</span>
+                  <span class="bm-badge-red" aria-label="{{ nav_total_pending }} giao dịch chờ đối soát">{{ nav_total_pending }}</span>
                   {% endif %}
                   <i class="bi bi-chevron-down bm-dd-caret" aria-hidden="true"></i>
                 </button>
@@ -224,7 +224,7 @@
                         <div class="d-flex align-items-center justify-content-between gap-2">
                           <span class="bm-dd-title">Thu &amp; Đối soát phí</span>
                           {% if pending_mandatory_count > 0 %}
-                          <span class="bm-badge-indigo">{{ pending_mandatory_count }}</span>
+                          <span class="bm-badge-red">{{ pending_mandatory_count }}</span>
                           {% endif %}
                         </div>
                         <div class="bm-dd-desc">Duyệt VietQR &amp; thu tiền mặt phí bắt buộc</div>
@@ -236,7 +236,7 @@
                         <div class="d-flex align-items-center justify-content-between gap-2">
                           <span class="bm-dd-title">Thu &amp; Đối soát quỹ</span>
                           {% if pending_voluntary_count > 0 %}
-                          <span class="bm-badge-indigo">{{ pending_voluntary_count }}</span>
+                          <span class="bm-badge-red">{{ pending_voluntary_count }}</span>
                           {% endif %}
                         </div>
                         <div class="bm-dd-desc">Xác nhận khoản đóng góp tự nguyện của cư dân</div>
@@ -420,11 +420,11 @@
         <div class="bm-mobile-heading">Thu phí &amp; Đối soát</div>
         <a class="bm-mobile-link justify-content-between {% if ep == 'payments.reconcile_mandatory' %}active{% endif %}" href="{{ url_for('payments.reconcile_mandatory') }}">
           <span class="d-flex align-items-center gap-2"><i class="bi bi-cash-coin"></i><span>Thu &amp; Đối soát phí</span></span>
-          {% if pending_mandatory_count > 0 %}<span class="bm-badge-indigo">{{ pending_mandatory_count }}</span>{% endif %}
+          {% if pending_mandatory_count > 0 %}<span class="bm-badge-red">{{ pending_mandatory_count }}</span>{% endif %}
         </a>
         <a class="bm-mobile-link justify-content-between {% if ep == 'payments.reconcile_voluntary' %}active{% endif %}" href="{{ url_for('payments.reconcile_voluntary') }}">
           <span class="d-flex align-items-center gap-2"><i class="bi bi-heart"></i><span>Thu &amp; Đối soát quỹ</span></span>
-          {% if pending_voluntary_count > 0 %}<span class="bm-badge-indigo">{{ pending_voluntary_count }}</span>{% endif %}
+          {% if pending_voluntary_count > 0 %}<span class="bm-badge-red">{{ pending_voluntary_count }}</span>{% endif %}
         </a>
 
         <div class="bm-mobile-heading">Thống kê báo cáo</div>

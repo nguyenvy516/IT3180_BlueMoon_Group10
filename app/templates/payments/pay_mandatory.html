@@ -90,10 +90,20 @@
             Không tải được ảnh VietQR (kiểm tra kết nối mạng). Vui lòng chuyển khoản thủ công theo thông tin tài khoản BQT bên dưới.
           </div>
           <div class="text-start small bg-light border rounded p-3">
-            <div>Ngân hàng: <strong>{{ bank.bank_name }}</strong></div>
-            <div>Số tài khoản: <strong class="text-primary">{{ bank.account_no }}</strong></div>
-            <div>Chủ tài khoản: <strong>{{ bank.account_name }}</strong></div>
-            <div>Nội dung CK gợi ý: <code id="qr-syntax" class="fw-bold">{{ add_info }}</code></div>
+            <div class="mb-1">Ngân hàng: <strong>{{ bank.bank_name }}</strong></div>
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+              <span>Số tài khoản: <strong class="text-primary" id="qr-acc-no">{{ bank.account_no }}</strong></span>
+              <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="copyQrText('qr-acc-no', this)">
+                <i class="bi bi-clipboard me-1" aria-hidden="true"></i>Sao chép
+              </button>
+            </div>
+            <div class="mb-1">Chủ tài khoản: <strong>{{ bank.account_name }}</strong></div>
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <span>Nội dung CK gợi ý: <code id="qr-syntax" class="fw-bold">{{ add_info }}</code></span>
+              <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="copyQrText('qr-syntax', this)">
+                <i class="bi bi-clipboard me-1" aria-hidden="true"></i>Sao chép
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -156,6 +166,15 @@
 
 {% block extra_js %}
 <script>
+function copyQrText(elId, btn) {
+  const el = document.getElementById(elId);
+  if (!el || !navigator.clipboard) return;
+  navigator.clipboard.writeText(el.textContent.trim()).then(function () {
+    const oldHtml = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-check2 me-1" aria-hidden="true"></i>Đã chép';
+    setTimeout(function () { btn.innerHTML = oldHtml; }, 1500);
+  });
+}
 (function() {
   const chks = document.querySelectorAll(".inv-chk");
   const amtIn = document.getElementById("pay-amount");

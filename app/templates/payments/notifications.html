@@ -94,11 +94,21 @@
       </a>
       {% endfor %}
     {% else %}
-      {{ render_empty_state(
-        "Hiện chưa có thông báo khoản thu nào cho hộ gia đình",
-        "Thông báo kỳ thu phí bắt buộc hoặc đợt đóng góp tự nguyện mới từ Ban quản trị sẽ hiển thị tại đây.",
-        icon="bi-bell"
-      ) }}
+      {% if q or filter_type or filter_read %}
+        {{ render_empty_state(
+          "Không tìm thấy thông báo phù hợp với bộ lọc",
+          "Thử thay đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc để xem toàn bộ thông báo của hộ gia đình.",
+          icon="bi-search",
+          action_text="Đặt lại bộ lọc",
+          action_url=url_for('payments.notifications')
+        ) }}
+      {% else %}
+        {{ render_empty_state(
+          "Hiện chưa có thông báo khoản thu nào cho hộ gia đình",
+          "Thông báo kỳ thu phí bắt buộc hoặc đợt đóng góp tự nguyện mới từ Ban quản trị sẽ hiển thị tại đây.",
+          icon="bi-bell"
+        ) }}
+      {% endif %}
     {% endif %}
   </div>
 </div>
