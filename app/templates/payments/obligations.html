@@ -110,7 +110,7 @@
         </thead>
         <tbody>
           {% for c in campaigns %}
-          <tr>
+          <tr class="{% if not c.is_effective_open %}table-secondary{% endif %}">
             <td class="text-col ps-3"><code>{{ c.code }}</code></td>
             <td class="text-col">
               <strong>{{ c.name }}</strong>

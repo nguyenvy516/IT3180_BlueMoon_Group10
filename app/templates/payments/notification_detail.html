@@ -14,6 +14,7 @@
 {% endblock %}
 
 {% block content %}
+{% set fund_unavailable = notif.notif_type == "VOLUNTARY" and (not notif.fee_type or not notif.fee_type.is_effective_open) %}
 <div class="mb-3 no-print">
   <a href="{{ url_for('payments.notifications') }}" class="btn btn-outline-secondary btn-sm">
     <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Quay lại danh sách thông báo
@@ -21,7 +22,7 @@
 </div>
 
 <div class="card bm-card">
-  <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <div class="card-header {% if fund_unavailable %}bg-body-secondary{% else %}bg-white{% endif %} border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
     <div>
       <div class="d-flex align-items-center gap-2 mb-1">
         <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis">{{ notif.notif_type|status_label }}</span>
@@ -38,7 +39,7 @@
     </div>
   </div>
 
-  <div class="card-body">
+  <div class="card-body {% if fund_unavailable %}bg-body-secondary{% endif %}">
     <div class="p-3 rounded-3 bg-light border mb-3" style="white-space: pre-line;">{{ notif.content }}</div>
 
     {% if notif.bank_info %}
@@ -53,10 +54,12 @@
       <a href="{{ url_for('payments.pay_mandatory', period_id=notif.billing_period_id) if notif.billing_period_id else url_for('payments.pay_mandatory') }}" class="btn btn-primary btn-sm">
         <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>Thanh toán ngay
       </a>
-      {% else %}
+      {% elif not fund_unavailable %}
       <a href="{{ url_for('payments.contribute_voluntary', fee_type_id=notif.fee_type_id) }}" class="btn btn-primary btn-sm">
         <i class="bi bi-heart-fill me-1" aria-hidden="true"></i>Đóng góp ngay
       </a>
+      {% else %}
+      <span class="btn btn-secondary btn-sm disabled" aria-disabled="true">Đợt đóng góp đã kết thúc</span>
       {% endif %}
       <button type="button" class="btn btn-outline-secondary btn-sm" onclick="BlueMoon.printReport()">
         <i class="bi bi-printer me-1" aria-hidden="true"></i>In phiếu thông báo

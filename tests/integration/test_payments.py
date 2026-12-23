@@ -1,15 +1,18 @@
 """Kiểm thử tích hợp phân hệ Thanh toán, Đóng góp & Đối soát 2 bước (UC15–UC19)."""
 
+from datetime import timedelta
 from io import BytesIO
 import unittest
 
 from app.models import (
     BillingPeriod,
     FEE_GROUP_MANDATORY,
+    FEE_STATUS_OPEN,
     FeeType,
     Household,
     Invoice,
     Notification,
+    NOTIF_VOLUNTARY,
     PAYMENT_CONFIRMED,
     PAYMENT_PENDING,
     PAYMENT_REJECTED,
@@ -74,6 +77,48 @@ class PaymentsIntegrationTest(BlueMoonTestCase):
         det = self.client.get(f"/payments/notifications/{n12_id}")
         self.assertEqual(det.status_code, 200)
         self.assertIn(f"period_id={p12_id}", det.get_data(as_text=True))
+
+    def test_expired_voluntary_fund_is_muted_and_not_actionable(self):
+        self._login("bqt_admin")
+        with self.app.app_context():
+            household = Household.query.filter_by(household_code="HK012A05").first()
+            notification = Notification.query.filter_by(
+                household_id=household.id,
+                notif_type=NOTIF_VOLUNTARY,
+            ).first()
+            self.assertIsNotNone(notification)
+            campaign = db.session.get(FeeType, notification.fee_type_id)
+            campaign.status = FEE_STATUS_OPEN
+            campaign.end_date = today_vn() - timedelta(days=1)
+            notification_id = notification.id
+            campaign_name = campaign.name
+            notification_title = notification.title
+            db.session.commit()
+
+        categories_html = self.client.get("/fees/categories").get_data(as_text=True)
+        row_start = categories_html.rfind("<tr", 0, categories_html.index(campaign_name))
+        row_end = categories_html.find("</tr>", row_start)
+        self.assertIn("table-secondary", categories_html[row_start:row_end])
+
+        self._logout()
+        self._login("cudan_12a05")
+        notifications_html = self.client.get("/payments/notifications").get_data(as_text=True)
+        title_index = notifications_html.index(notification_title)
+        link_start = notifications_html.rfind("<a ", 0, title_index)
+        link_end = notifications_html.find("</a>", title_index)
+        self.assertIn("bg-body-secondary", notifications_html[link_start:link_end])
+
+        detail_html = self.client.get(
+            f"/payments/notifications/{notification_id}"
+        ).get_data(as_text=True)
+        self.assertIn("bg-body-secondary", detail_html)
+        self.assertIn("Đợt đóng góp đã kết thúc", detail_html)
+        self.assertNotIn("Đóng góp ngay", detail_html)
+
+        obligations_html = self.client.get("/payments/obligations").get_data(as_text=True)
+        campaign_row_start = obligations_html.rfind("<tr", 0, obligations_html.index(campaign_name))
+        campaign_row_end = obligations_html.find("</tr>", campaign_row_start)
+        self.assertIn("table-secondary", obligations_html[campaign_row_start:campaign_row_end])
 
     def test_02_uc16_uc17_online_payments_magic_bytes_and_proof_security(self):
         """UC16–UC17: Nộp phí bắt buộc PENDING (chưa trừ nợ), đóng góp có PNG hợp lệ & chặn tệp giả mạo."""

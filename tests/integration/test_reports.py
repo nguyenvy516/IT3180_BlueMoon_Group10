@@ -7,9 +7,14 @@ from openpyxl import load_workbook
 
 from app.models import (
     FEE_GROUP_MANDATORY,
+    FEE_GROUP_VOLUNTARY,
     FEE_SUBTYPE_PARKING_MOTORBIKE,
     FeeType,
+    Payment,
+    PAYMENT_CONFIRMED,
+    PAYMENT_VOLUNTARY,
 )
+from app.utils import format_date_vn, format_vnd
 from tests.base import BlueMoonTestCase
 
 
@@ -41,6 +46,40 @@ class ReportsIntegrationTest(BlueMoonTestCase):
         self.assertTrue(ex_v.data.startswith(b"PK"))
         wb_v = load_workbook(BytesIO(ex_v.data))
         self.assertGreaterEqual(len(wb_v.sheetnames), 2)
+
+    def test_voluntary_stats_lists_contributions_and_campaign_dates(self):
+        self._login("bqt_admin")
+        response = self.client.get("/reports/voluntary-stats")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+
+        with self.app.app_context():
+            campaign = FeeType.query.filter_by(fee_group=FEE_GROUP_VOLUNTARY).first()
+            payment = Payment.query.filter_by(
+                payment_type=PAYMENT_VOLUNTARY,
+                status=PAYMENT_CONFIRMED,
+            ).first()
+            self.assertIsNotNone(campaign)
+            self.assertIsNotNone(payment)
+            campaign_dates = (
+                f"{format_date_vn(campaign.start_date)} – "
+                f"{format_date_vn(campaign.end_date)}"
+            )
+            apartment_number = payment.household.apartment.apartment_number
+            payment_date = format_date_vn(payment.payment_date)
+            amount = format_vnd(payment.amount)
+            fund_name = payment.fee_type.name
+
+        self.assertIn("Thời gian mở – đóng quỹ", html)
+        self.assertIn(campaign_dates, html)
+        self.assertIn("Thời gian đóng góp", html)
+        self.assertIn("Số tiền đóng góp (VNĐ)", html)
+        self.assertIn("Loại quỹ đóng góp", html)
+        self.assertIn(apartment_number, html)
+        self.assertIn(payment_date, html)
+        self.assertIn(amount, html)
+        self.assertIn(fund_name, html)
+        self.assertNotIn("TỔNG THEO KHOẢN", html)
 
     def test_02_uc27_three_group_breakdown_v1_compat_and_edge_cases(self):
         """UC27: Bảng tách 3 nhóm + Doughnut, tương thích kỳ v1.0 cũ, empty state không chia 0 & chặn tham số sai."""

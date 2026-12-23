@@ -51,6 +51,15 @@ class ResidentsIntegrationTest(BlueMoonTestCase):
         self.assertEqual(self.client.get("/residents/households").status_code, 403)
         self.assertEqual(self.client.get("/residents/members").status_code, 403)
 
+    def test_household_group_borders_on_resident_lists(self):
+        self._login("bqt_admin")
+        for url in ("/residents/members", "/residents/search?mode=resident"):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            html = response.get_data(as_text=True)
+            self.assertIn("bm-household-group-start", html)
+            self.assertIn("bm-household-group-end", html)
+
     def test_02_uc05_vacant_apartment_and_assign_household_later(self):
         """UC05: Tạo căn hộ trống VACANT, lọc VACANT, cập nhật diện tích/loại và gán hộ gia đình sau."""
         self._login("bqt_admin")
