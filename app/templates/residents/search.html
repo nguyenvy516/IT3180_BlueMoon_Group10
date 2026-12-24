@@ -162,7 +162,9 @@
         </thead>
         <tbody>
           {% for r in items %}
-          <tr>
+          {% set household_start = loop.first or loop.previtem.household_id != r.household_id %}
+          {% set household_end = loop.last or loop.nextitem.household_id != r.household_id %}
+          <tr class="{% if household_start %}bm-household-group-start{% endif %}{% if household_end %} bm-household-group-end{% endif %}">
             <td class="center-col ps-3">{{ loop.index }}</td>
             <td class="text-col fw-semibold">{{ r.household.apartment.apartment_number }} – {{ r.household.household_code }}</td>
             <td class="text-col fw-semibold">{{ r.full_name }}</td>

@@ -112,7 +112,7 @@
         </thead>
         <tbody>
           {% for f in mandatory_fees %}
-          <tr>
+          <tr class="{% if not f.is_effective_open %}table-secondary{% endif %}">
             <td class="text-col ps-3" style="max-width: 280px;">
               <div class="fw-semibold text-dark">{{ f.name }} <code class="text-muted fw-normal ms-1" style="font-size: 0.72rem;">{{ f.code }}</code></div>
               {% if f.description %}
@@ -176,7 +176,7 @@
         </thead>
         <tbody>
           {% for f in voluntary_fees %}
-          <tr>
+          <tr class="{% if not f.is_effective_open %}table-secondary{% endif %}">
             <td class="text-col ps-3" style="max-width: 300px;">
               <div class="fw-semibold text-dark">{{ f.name }} <code class="text-muted fw-normal ms-1" style="font-size: 0.72rem;">{{ f.code }}</code></div>
               {% if f.description %}

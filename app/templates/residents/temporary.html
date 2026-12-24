@@ -52,7 +52,7 @@
         </thead>
         <tbody>
           {% for rec in records %}
-          <tr>
+          <tr class="{% if rec.status != 'ACTIVE' %}table-secondary{% endif %}">
             <td class="text-col ps-3">
               <div class="mb-1">{{ render_status_badge(rec.record_type) }}</div>
               <code class="text-muted" style="font-size: 0.72rem;">{{ rec.record_code }}</code>

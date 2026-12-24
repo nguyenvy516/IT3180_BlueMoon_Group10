@@ -825,6 +825,14 @@ textarea:focus-visible,
   transition: background-color 0.12s ease;
 }
 
+.table > tbody > tr.bm-household-group-start > * {
+  border-top: 2px solid #94A3B8 !important;
+}
+
+.table > tbody > tr.bm-household-group-end > * {
+  border-bottom: 2px solid #94A3B8 !important;
+}
+
 .bm-pill-tabs {
   display: inline-flex;
   flex-wrap: wrap;

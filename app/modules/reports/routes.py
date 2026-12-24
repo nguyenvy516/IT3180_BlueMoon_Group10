@@ -526,12 +526,14 @@ def _compute_voluntary_stats(selected_ids: list[int], from_dt: date | None, to_d
         Payment.query.options(
             selectinload(Payment.household).selectinload(Household.apartment),
             selectinload(Payment.household).selectinload(Household.residents),
+            selectinload(Payment.fee_type),
         )
         .filter(
             Payment.payment_type == PAYMENT_VOLUNTARY,
             Payment.status == PAYMENT_CONFIRMED,
             Payment.fee_type_id.in_(camp_ids),
         )
+        .order_by(Payment.payment_date.desc(), Payment.created_at.desc(), Payment.id.desc())
     )
     if from_dt:
         pq = pq.filter(Payment.payment_date >= from_dt)
@@ -545,6 +547,7 @@ def _compute_voluntary_stats(selected_ids: list[int], from_dt: date | None, to_d
             "active_hh_count": active_hh_count,
             "summary_rows": [],
             "matrix_rows": [],
+            "contribution_rows": [],
             "col_totals": {},
             "grand_total": 0,
         }
@@ -596,6 +599,7 @@ def _compute_voluntary_stats(selected_ids: list[int], from_dt: date | None, to_d
         "active_hh_count": active_hh_count,
         "summary_rows": summary_rows,
         "matrix_rows": matrix_rows,
+        "contribution_rows": payments,
         "col_totals": camp_totals,
         "grand_total": grand_total,
     }

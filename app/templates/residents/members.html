@@ -77,7 +77,9 @@
         <tbody>
           {% for r in residents %}
           {% set is_active_res = r.residence_status in ('PERMANENT', 'TEMPORARY_RESIDENCE', 'TEMPORARY_ABSENCE') %}
-          <tr class="{% if not is_active_res %}opacity-75{% endif %}">
+          {% set household_start = loop.first or loop.previtem.household_id != r.household_id %}
+          {% set household_end = loop.last or loop.nextitem.household_id != r.household_id %}
+          <tr class="{% if not is_active_res %}opacity-75{% endif %}{% if household_start %} bm-household-group-start{% endif %}{% if household_end %} bm-household-group-end{% endif %}">
             <td class="text-col ps-3">
               <div class="fw-semibold text-dark">{{ r.full_name }}</div>
               <div class="text-muted" style="font-size: 0.74rem;">{{ r.relationship_to_head }}</div>

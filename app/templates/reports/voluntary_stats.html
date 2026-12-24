@@ -95,6 +95,7 @@
         <thead>
           <tr>
             <th class="text-col ps-3">Khoản đóng góp</th>
+            <th class="text-col">Thời gian mở – đóng quỹ</th>
             <th class="num-col">Số hộ tham gia</th>
             <th class="num-col">Tổng số tiền (VNĐ)</th>
             <th class="num-col">Tỷ lệ hộ tham gia (%)</th>
@@ -105,6 +106,7 @@
           {% for r in stats.summary_rows %}
           <tr>
             <td class="text-col ps-3 fw-semibold text-dark">{{ r.campaign.name }}</td>
+            <td class="text-col">{{ r.campaign.start_date|date_vn }} – {{ r.campaign.end_date|date_vn }}</td>
             <td class="num-col">{{ r.participant_count }}</td>
             <td class="num-col fw-bold" style="color: #15803D;">{{ r.total_amount|vnd }}</td>
             <td class="num-col">{{ r.participation_rate|pct }}</td>
@@ -117,43 +119,34 @@
   </div>
 </div>
 
-<!-- Bảng 2: Ma trận Hộ gia đình – Quỹ đóng góp -->
+<!-- Bảng 2: Danh sách giao dịch đóng góp -->
 <div class="card bm-card">
   <div class="card-header bg-transparent border-bottom py-2 px-3">
-    <h3 class="h6 fw-bold mb-0">2. Bảng ma trận Hộ gia đình – Quỹ đóng góp công khai</h3>
+    <h3 class="h6 fw-bold mb-0">2. Danh sách hộ gia đình đóng góp công khai</h3>
   </div>
   <div class="card-body p-0">
     <div class="table-responsive">
-      <table class="table table-bordered table-hover align-middle mb-0 small">
+      <table class="table table-hover align-middle mb-0 small">
         <thead class="table-light">
           <tr>
             <th class="text-col ps-3">Số căn hộ</th>
             <th class="text-col">Chủ hộ</th>
-            {% for c in stats.campaigns %}
-            <th class="num-col">{{ c.name }} (VNĐ)</th>
-            {% endfor %}
-            <th class="num-col pe-3">Tổng theo hộ (VNĐ)</th>
+            <th class="text-col">Thời gian đóng góp</th>
+            <th class="num-col">Số tiền đóng góp (VNĐ)</th>
+            <th class="text-col pe-3">Loại quỹ đóng góp</th>
           </tr>
         </thead>
         <tbody>
-          {% for r in stats.matrix_rows %}
+          {% for p in stats.contribution_rows %}
+          {% set head = p.household.head_resident %}
           <tr>
-            <td class="text-col ps-3 fw-semibold">{{ r.apartment_number }}</td>
-            <td class="text-col">{{ r.head_name }}</td>
-            {% for c in stats.campaigns %}
-            {% set val = r.by_fund.get(c.id) %}
-            <td class="num-col">{{ val|vnd if val else '' }}</td>
-            {% endfor %}
-            <td class="num-col pe-3 fw-bold">{{ r.row_total|vnd }}</td>
+            <td class="text-col ps-3 fw-semibold">{{ p.household.apartment.apartment_number }}</td>
+            <td class="text-col">{{ head.full_name if head else '—' }}</td>
+            <td class="text-col">{{ p.payment_date|date_vn }}</td>
+            <td class="num-col fw-bold" style="color: #15803D;">{{ p.amount|vnd }}</td>
+            <td class="text-col pe-3">{{ p.fee_type.name if p.fee_type else '—' }}</td>
           </tr>
           {% endfor %}
-          <tr class="table-light fw-bold">
-            <td class="text-col ps-3" colspan="2">TỔNG THEO KHOẢN (VNĐ)</td>
-            {% for c in stats.campaigns %}
-            <td class="num-col">{{ stats.col_totals.get(c.id, 0)|vnd }}</td>
-            {% endfor %}
-            <td class="num-col pe-3 text-success">{{ stats.grand_total|vnd }}</td>
-          </tr>
         </tbody>
       </table>
     </div>
